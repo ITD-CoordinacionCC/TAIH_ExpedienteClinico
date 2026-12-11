@@ -198,7 +198,7 @@ const VistasPacientes = (() => {
     { id: 'nuevo-documento', titulo: 'Nueva nota', permisos: ['HISTORIA_ESCRIBIR', 'NOTA_MEDICA_ESCRIBIR', 'NOTA_ENFERMERIA_ESCRIBIR', 'CONSENTIMIENTO_REGISTRAR'] },
     { id: 'adjuntar', titulo: 'Adjuntar', permisos: ['ADJUNTO_REGISTRAR'] },
     { id: 'alergias', titulo: 'Alergias', permisos: ['HISTORIA_ESCRIBIR'] },
-    { id: 'cronicos', titulo: 'Padecimientos crónicos', permisos: ['NOTA_MEDICA_ESCRIBIR'] },
+    { id: 'cronicos', titulo: 'Diagnósticos', permisos: ['NOTA_MEDICA_ESCRIBIR'] },
     { id: 'historial', titulo: 'Historial de atenciones', permisos: ['HISTORIAL_LEER'] },
     { id: 'emergencia', titulo: 'Acceso de emergencia', permisos: ['EMERGENCIA_SOLICITAR'] },
     { id: 'fallecimiento', titulo: 'Fallecimiento', permisos: ['FALLECIMIENTO_REGISTRAR'] }
@@ -389,8 +389,16 @@ const VistasPacientes = (() => {
     });
   }
 
+  /**
+   * Diagnósticos del paciente (13.8): llegan de las notas de cualquier módulo y solo el médico los marca como
+   * no vigentes o crónicos; nada los cambia automáticamente. Aquí también se registra un crónico a mano (CU-09).
+   */
   async function pestanaCronicos(uuid, destino) {
-    const resumen = puede('RESUMEN_LEER') ? await Api.get(`/api/pacientes/${uuid}/resumen-clinico`) : null;
+    const diagnosticos = await Api.get(`/api/pacientes/${uuid}/diagnosticos`);
+    const botones = d => [
+      d.vigente ? `<button class="btn btn-sm btn-outline-secondary me-1" data-dx="${esc(d.id)}" data-campo="vigente" data-valor="false">Ya no vigente</button>` : '',
+      d.cronico ? '' : `<button class="btn btn-sm btn-outline-primary" data-dx="${esc(d.id)}" data-campo="cronico" data-valor="true">Marcar crónico</button>`
+    ].join('');
     destino.innerHTML = `
       <form id="form-cronico" class="card card-body mb-3"><div class="row g-2 align-items-end">
         <div class="col-md-3"><label class="form-label" for="cr-cod">Código CIE-10</label><input class="form-control" id="cr-cod" name="codigoCie10" list="lista-cie10" autocomplete="off"><datalist id="lista-cie10"></datalist></div>
@@ -398,7 +406,23 @@ const VistasPacientes = (() => {
         <div class="col-md-2"><button class="btn btn-primary w-100" type="submit">Registrar</button></div>
       </div><div class="form-text">Un código fuera del catálogo se guarda como texto libre en revisión.</div></form>
       <div id="error-cronico"></div>
-      ${resumen ? tabla([{ titulo: 'CIE-10', campo: 'codigoCie10' }, { titulo: 'Descripción', campo: 'descripcion' }], resumen.padecimientosCronicos, { vacio: 'Sin padecimientos crónicos.' }) : ''}`;
+      ${tabla([
+        { titulo: 'CIE-10', html: d => `${vacio(d.codigoCie10)}${d.enRevision ? ' <span class="badge text-bg-warning">en revisión</span>' : ''}` },
+        { titulo: 'Descripción', campo: 'descripcion' },
+        { titulo: 'Fecha', campo: 'fecha' },
+        { titulo: 'Estado', html: d => `${d.vigente ? 'Vigente' : '<span class="text-body-secondary">No vigente</span>'}${d.cronico ? ' · <strong>crónico</strong>' : ''}` },
+        { titulo: '', html: botones }
+      ], diagnosticos, { vacio: 'Sin diagnósticos registrados.' })}`;
+
+    destino.querySelectorAll('[data-dx]').forEach(boton => boton.addEventListener('click', async () => {
+      try {
+        await Api.patch(`/api/pacientes/${uuid}/diagnosticos/${boton.dataset.dx}`, { [boton.dataset.campo]: boton.dataset.valor === 'true' }, 'diagnostico');
+        aviso('Diagnóstico actualizado.');
+        pestanaCronicos(uuid, destino);
+      } catch (error) {
+        mostrarError('error-cronico', error);
+      }
+    }));
 
     enlazarCie10(document.getElementById('cr-cod'), document.getElementById('lista-cie10'));
     alEnviar(document.getElementById('form-cronico'), 'error-cronico', async datos => {
