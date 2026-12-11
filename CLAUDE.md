@@ -763,3 +763,26 @@ EXP-4 `GET /api/pacientes/{pacienteUuid}/resumen-clinico` · EXP-5 `POST /api/do
 ### 15.6 Pendientes abiertos tras Urgencias
 1. Fusión de expedientes (provisional ↔ ya existente): sin diseño; avisar al equipo y al profesor si se necesita.
 2. Confirmar con Urgencias que acepta el ajuste de sobre (15.2) y el flujo de no identificados (15.5).
+
+---
+
+## 16. SEGURIDAD v1.3 Y RESPUESTAS DEL 11 DE DICIEMBRE — **manda sobre las secciones 13 a 15 en caso de conflicto**
+
+Fuente: `docs/INTEGRACION_SEGURIDAD.md` v1.3 del repositorio TAIH_Seguridad (rama `features/develop`). La v1.2 "provisional" que circula es anterior.
+
+### 16.1 Seguridad
+- **Tokens de servicio disponibles** en `POST {seguridad}/connect/token` (antes `/api/auth/token`, que ya no se usa). Reemplaza 14.3 en ese punto.
+- **SSO disponible** (Authorization Code + PKCE). Reemplaza la prohibición de 14.5: la página usa el SSO como cliente confidencial `expediente` (BFF): los tokens se quedan en el servidor de la página y el navegador solo tiene una cookie `HttpOnly`. Sigue prohibido: login propio, token en la URL y token en `localStorage`/`sessionStorage`.
+- Se activa con `SEG_CLIENT_SECRET`. Sin él, la página acepta un token de pruebas pegado a mano.
+- Cada instalación de Seguridad firma con su propia llave: para probar entre equipos todos deben usar **la misma** Seguridad.
+
+### 16.2 Módulos
+- **Urgencias:** confirmó 15.2 (`tipoNota` afuera; `null` en el reporte `-REP`) y la defunción por EXP-8 con `-DEF`.
+- **Trabajo Social:** confirmó CU-32 (EXP-2) y CU-34 (EXP-6, `NOTA_TRABAJO_SOCIAL`), y `sexo` en `F`/`M` (M = Masculino). **CU-33 (datos clínicos) queda fuera**; solo se retoma si el profesor lo pide.
+- **Consulta Externa:** acepta 11.4. `autorPersonalUuid` no puede ir en null. El `pacienteUuid` lo genera Expediente (se obtiene con EXP-1), no Trabajo Social.
+- **Farmacia:** pidió laboratorios renales y hepáticos. No existe módulo de Laboratorio, así que hoy nadie los envía; si llegaran, se leen con EXP-9 (`RESULTADO_LABORATORIO`).
+- **Piso Hospitalario:** volvió a mandar el formato anterior (`PH`, `HISTORIAL_CLINICO_PISO`, `autorUuid`, `fechaDocumento`). Se le pide el de 13.7 y 14.6. Expediente no consume su endpoint de hospitalizaciones (no hay caso de uso).
+
+### 16.3 Abierto
+1. Ambiente común de Seguridad en red y nuestras credenciales ahí.
+2. Confirmación de Piso e Imagenología.

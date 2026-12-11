@@ -7,7 +7,7 @@ El diseño completo (colecciones, reglas, permisos y endpoints EXP-1 a EXP-9) es
 |---|---|---|
 | API | `TAIH_ExpedienteClinico` | **5104** (http, sin redirección a https) |
 | Frontend Bootstrap | `TAIH_ExpedienteClinico.Web` | **5105** |
-| MongoDB replica set `rs0` | `docker-compose.yml` | 27017, 27018, 27019 |
+| MongoDB replica set `rs0` | `docker-compose.yml` | 27017, 27018, 27019 (solo desde la misma máquina) |
 
 Especificación OpenAPI: `http://localhost:5104/openapi/v1.json`. Estado: `GET /health`. (La página `/docs` de Scalar queda bloqueada por la CSP de la librería de Seguridad, que no permite scripts en línea.)
 
@@ -23,7 +23,7 @@ Especificación OpenAPI: `http://localhost:5104/openapi/v1.json`. Estado: `GET /
 Seguridad es el **único emisor** de tokens: RS256, `iss=hospital-seguridad`, `aud=hospital-api`. Expediente solo los **valida** con la llave pública que descarga del JWKS de Seguridad (`Seguridad:Url`, en desarrollo `http://localhost:5089`). No hay llaves compartidas, HS256 ni emisores por módulo, y Expediente no emite tokens.
 
 - Usuarios: `rol` y `modulo` pueden venir como lista. Cuentan los roles que empiezan con `EXP_` (`EXP_REGISTRO`, `EXP_MEDICO`, `EXP_ENFERMERIA`, `EXP_RESPONSABLE`, `EXP_ADMIN`) y `modulo` debe contener `EXP`. Los permisos son la unión de esos roles (tabla 6.2).
-- Otros módulos: token de servicio de Seguridad con `rol=SERVICIO` y `modulo=<código>` (CE, URG, HOS, QX, IMG, FAR, TS, ALM). Seguridad todavía no los emite.
+- Otros módulos: token de servicio de Seguridad con `rol=SERVICIO` y `modulo=<código>` (CE, URG, HOS, QX, IMG, FAR, TS, ALM). Seguridad los emite en `POST /connect/token` (contrato v1.3); cada módulo debe registrar ahí su aplicación.
 - Plan B, si el Discovery de Seguridad falla: `Seguridad:JwksDirecto=true` descarga `{Seguridad:Url}/.well-known/jwks.json` directo (en caché).
 
 **Modo de pruebas locales (solo Development).** Mientras Seguridad no entregue usuarios de prueba, la API puede aceptar tokens RS256 firmados con una llave de prueba propia. La API **no arranca** si este modo está activo fuera de Development.
@@ -45,7 +45,7 @@ dotnet run --project tests/TAIH_ExpedienteClinico.TokensPrueba -- SERVICIO CE
 | Variable | Qué es |
 |---|---|
 | `MONGO_CONNECTION_STRING` | Cadena de conexión con `replicaSet=rs0`. |
-| `SEG_CLIENT_SECRET` | Secreto de cliente de Expediente en Seguridad, para pedir tokens de servicio (`client_credentials`) al llamar a Trabajo Social. Solo con `Integraciones:TokenServicio:Modo=Seguridad`; mientras Seguridad no los publique se queda `Simulado`. |
+| `SEG_CLIENT_SECRET` | Secreto de cliente de Expediente en Seguridad, para pedir tokens de servicio (`client_credentials`) al llamar a Trabajo Social. Solo con `Integraciones:TokenServicio:Modo=Seguridad`; mientras Seguridad no registre a Expediente se queda `Simulado`. |
 
 Con `dotnet run` se pueden poner en **User Secrets**:
 
@@ -95,7 +95,7 @@ Así no hay réplica de lectura ni transacciones; para la entrega se usa el repl
 ## Usar el frontend
 
 1. Abra `http://localhost:5105`.
-2. Pegue un JWT emitido por Seguridad (o, en Development, uno de la herramienta de tokens de prueba). El token vive solo en la memoria de la pestaña: al recargar hay que volver a pegarlo (14.5).
+2. Con Seguridad configurada, use **Iniciar sesión** (ver "Inicio de sesión con Seguridad"). Si no, pegue un JWT emitido por Seguridad (o, en Development, uno de la herramienta de tokens de prueba). El token vive solo en la memoria de la pestaña: al recargar hay que volver a pegarlo (14.5).
 
 El menú y los botones se muestran según el rol (CLAUDE.md 6.2). La API vuelve a validar todo: el frontend solo decide qué mostrar.
 
@@ -115,10 +115,34 @@ El menú y los botones se muestran según el rol (CLAUDE.md 6.2). La API vuelve 
 - Trabajo Social (TS-A y TS-B): `Integraciones:*:Modo` = `Simulado` hasta que exista su API. Después se cambia a `Http` con `BaseUrl` = `http://<host>:5080`.
 - Límite de peticiones (429), cabeceras de seguridad y CORS: librería de Seguridad, sección `Seguridad:Proteccion` de `appsettings.json` (`OrigenesPermitidos` = URL del frontend; cuerpo máximo 15 MB por los adjuntos de EXP-6).
 
+## Inicio de sesión con Seguridad (SSO)
+
+Con `SEG_CLIENT_SECRET` en `.env`, la página muestra **Iniciar sesión**: el usuario escribe su contraseña en Seguridad y regresa con su rol (OpenID Connect Authorization Code + PKCE, contrato v1.3). Los tokens se quedan en el servidor de la página; el navegador solo recibe una cookie `HttpOnly` y sus llamadas a `/api` pasan por el puerto 5105. Sin el secreto, la página pide pegar un token de pruebas.
+
+Para probarlo en una sola máquina (Seguridad, roles, usuarios y aplicaciones incluidos):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/seguridad-local.ps1
+docker compose -f docker-compose.yml -f docker-compose.completo.yml up -d --build
+powershell -ExecutionPolicy Bypass -File scripts/ejemplo-modulos.ps1 -Seguridad    # módulos con tokens reales
+powershell -ExecutionPolicy Bypass -File scripts/seguridad-local.ps1 -Detener      # al terminar
+```
+
+Las contraseñas y llaves quedan en `%LOCALAPPDATA%\TAIH_Expediente\seguridad-local`, fuera del repositorio. Cada instalación de Seguridad firma con su propia llave: un token solo sirve si nuestra API y quien la llama usan **la misma** Seguridad (`SEGURIDAD_URL` en `.env`). Al usar una Seguridad en red hay que registrar ahí `http://<host>:5105/signin-oidc` y `http://<host>:5105/signout-callback-oidc`.
+
+## Ejemplo con los demás módulos
+
+Simula a Urgencias, Imagenología, Quirófano y Piso enviando el caso de una paciente y muestra qué ve cada módulo. Requiere la API con el modo de pruebas locales:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/ejemplo-modulos.ps1
+```
+
 ## Pruebas y cobertura
 
 ```powershell
 dotnet test tests/TAIH_ExpedienteClinico.UnitTests
+dotnet test tests/TAIH_ExpedienteClinico.WebTests          # inicio de sesión de la página
 dotnet test tests/TAIH_ExpedienteClinico.IntegrationTests   # levanta su propio MongoDB 7 temporal (EphemeralMongo); no necesita Docker
 powershell -ExecutionPolicy Bypass -File scripts/cobertura.ps1   # ambas, una tras otra, y reporte en cobertura/reporte/index.html
 ```
