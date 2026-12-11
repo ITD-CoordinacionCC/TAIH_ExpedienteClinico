@@ -10,14 +10,44 @@ using TAIH_ExpedienteClinico.Infrastructure.Persistencia;
 
 namespace TAIH_ExpedienteClinico.Infrastructure.Servicios;
 
-/// <summary>Al arrancar: crea índices, carga el catálogo CIE-10 y (en desarrollo) los datos de ejemplo.</summary>
-public sealed class InicializacionMongoHostedService(IServiceProvider servicios) : IHostedService
+/// <summary>
+/// Al arrancar: crea índices, carga el catálogo CIE-10 y (en desarrollo) los datos de ejemplo. Todo es idempotente,
+/// así que si el replica set cambia de primario a media inicialización (elección, nodo recuperándose) se reintenta
+/// en lugar de tumbar la API.
+/// </summary>
+public sealed class InicializacionMongoHostedService(
+    IServiceProvider servicios,
+    ILogger<InicializacionMongoHostedService> logger) : IHostedService
 {
+    public const int Intentos = 6;
+
+    /// <summary>Espera entre intentos; una elección del replica set tarda de 10 a 30 segundos.</summary>
+    public TimeSpan Espera { get; init; } = TimeSpan.FromSeconds(5);
+
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        using var alcance = servicios.CreateScope();
-        await alcance.ServiceProvider.GetRequiredService<InicializadorMongo>().InicializarAsync(cancellationToken);
+        for (var intento = 1; ; intento++)
+        {
+            try
+            {
+                using var alcance = servicios.CreateScope();
+                await alcance.ServiceProvider.GetRequiredService<InicializadorMongo>().InicializarAsync(cancellationToken);
+                return;
+            }
+            catch (Exception error) when (intento < Intentos && EsTransitorio(error))
+            {
+                logger.LogWarning("MongoDB no está listo ({Error}); reintento {Intento} de {Total} en {Espera} s.",
+                    error.Message, intento + 1, Intentos, Espera.TotalSeconds);
+                await Task.Delay(Espera, cancellationToken);
+            }
+        }
     }
+
+    /// <summary>Errores de disponibilidad (sin primario, elección en curso, operación interrumpida o tiempo agotado).</summary>
+    public static bool EsTransitorio(Exception error) =>
+        error is TimeoutException or MongoDB.Driver.MongoConnectionException or MongoDB.Driver.MongoNotPrimaryException
+            or MongoDB.Driver.MongoNodeIsRecoveringException or MongoDB.Driver.MongoWriteConcernException
+            or MongoDB.Driver.MongoExecutionTimeoutException;
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }

@@ -1,0 +1,48 @@
+# Expediente Clínico · API y frontend en contenedores. Se usa junto con docker-compose.yml:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.completo.yml up -d --build
+#
+# La API se compila con la librería de Seguridad (TAIH.Seguridad.SecurityLibrary), que debe estar clonada junto a
+# este repositorio: ../TAIH_Seguridad (se pasa al build como contexto adicional "seguridad").
+# No corra a la vez `dotnet run` de la API: ambos usan el puerto 5104.
+
+services:
+  mongo:
+    ports:
+      # La API comparte la red del contenedor de Mongo para ver los nodos como localhost; su puerto se publica aquí.
+      - "5104:5104"
+    # Para que la API alcance a Seguridad (y a Trabajo Social) corriendo en la máquina anfitriona.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  api:
+    build:
+      context: .
+      dockerfile: TAIH_ExpedienteClinico/Dockerfile
+      additional_contexts:
+        seguridad: ../TAIH_Seguridad
+    network_mode: "service:mongo"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      MONGO_CONNECTION_STRING: "mongodb://localhost:27017,localhost:27018,localhost:27019/?replicaSet=rs0"
+      # Seguridad (CLAUDE.md 14.1): solo se descarga su JWKS público; no hay llaves compartidas.
+      Seguridad__Url: "${SEGURIDAD_URL:-http://host.docker.internal:5089}"
+      # Modo de pruebas locales (14.3): solo Development y solo con una llave PÚBLICA de prueba.
+      Autenticacion__ModoPruebas: "${EXP_MODO_PRUEBAS:-false}"
+      Autenticacion__PruebasLocales__LlavePublicaPem: "${EXP_PRUEBAS_LLAVE_PUBLICA:-}"
+      # Token de servicio de Seguridad (client_credentials). Vacío mientras Seguridad no lo publique.
+      SEG_CLIENT_SECRET: "${SEG_CLIENT_SECRET:-}"
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: TAIH_ExpedienteClinico.Web/Dockerfile
+    ports:
+      - "5105:5105"
+    environment:
+      ApiBaseUrl: "http://localhost:5104"
+    restart: unless-stopped

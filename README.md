@@ -70,8 +70,17 @@ dotnet run --project TAIH_ExpedienteClinico.Web     # frontend en http://localho
 
 ```powershell
 copy .env.example .env    # opcional: SEGURIDAD_URL, modo de pruebas locales
-docker compose --profile completo up -d --build
+docker compose -f docker-compose.yml -f docker-compose.completo.yml up -d --build
 ```
+
+No combine las opciones: la A y la B usan el mismo puerto 5104 para la API.
+
+**Si Docker "no abre" o la base se cae:**
+
+- `docker compose ps` debe mostrar `expediente-mongo` como `healthy` (tarda de 30 a 60 s). Mientras diga `starting`, la API no puede escribir.
+- Docker Desktop necesita unos 2 GB libres. Con poca memoria, su máquina virtual se pausa unos segundos, los nodos dejan de verse y Mongo elige otro primario. Por eso el replica set tolera 30 s sin heartbeat y la API reintenta su inicialización hasta 6 veces. Cierre otros programas, o limite la memoria de WSL con `%UserProfile%\.wslconfig` (`[wsl2]` y `memory=3GB`).
+- El primer `--build` descarga los paquetes NuGet dentro del contenedor y puede tardar varios minutos.
+- Para empezar desde cero (borra los datos de la base local): `docker compose down -v`.
 
 **Mongo sin Docker (solo para probar en una máquina sin Docker).** Se puede usar un `mongod` 7 local de un solo nodo apagando las transacciones:
 

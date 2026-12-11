@@ -1,10 +1,9 @@
-# Expediente Clínico (EXP) · MongoDB replica set rs0 + (opcional) API y frontend.
+# Expediente Clínico (EXP) · MongoDB replica set rs0 (3 nodos en un contenedor).
 #
-#   Solo la base (para correr la API con `dotnet run`):   docker compose up -d
-#   Todo en contenedores (no requiere .NET instalado):     docker compose --profile completo up -d --build
-#
-# La API se compila con la librería de Seguridad (TAIH.Seguridad.SecurityLibrary), que debe estar clonada junto a
-# este repositorio: ../TAIH_Seguridad (se pasa al build como contexto adicional "seguridad").
+#   Solo la base (la API y el frontend con `dotnet run`):
+#       docker compose up -d
+#   Todo en contenedores (base + API + frontend; agrega docker-compose.completo.yml):
+#       docker compose -f docker-compose.yml -f docker-compose.completo.yml up -d --build
 #
 # Cadena de conexión desde la máquina anfitriona:
 #   mongodb://localhost:27017,localhost:27018,localhost:27019/?replicaSet=rs0
@@ -19,54 +18,16 @@ services:
       - "27017:27017"
       - "27018:27018"
       - "27019:27019"
-      # La API (perfil "completo") comparte la red de este contenedor para ver los nodos como localhost.
-      - "5104:5104"
-    # Para que la API alcance a Seguridad (y a Trabajo Social) corriendo en la máquina anfitriona.
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     volumes:
       - mongo-datos:/data/rs
       - ./docker/mongo/iniciar-replica.sh:/scripts/iniciar-replica.sh:ro
+    # Sano cuando el replica set tiene primario (cualquiera de los tres nodos).
     healthcheck:
-      test: ["CMD", "mongosh", "--port", "27017", "--quiet", "--eval", "quit(db.hello().isWritablePrimary ? 0 : 1)"]
+      test: ["CMD", "mongosh", "--port", "27017", "--quiet", "--eval", "quit(db.hello().primary ? 0 : 1)"]
       interval: 5s
-      timeout: 5s
-      retries: 30
-      start_period: 10s
-    restart: unless-stopped
-
-  api:
-    profiles: ["completo"]
-    build:
-      context: .
-      dockerfile: TAIH_ExpedienteClinico/Dockerfile
-      additional_contexts:
-        seguridad: ../TAIH_Seguridad
-    network_mode: "service:mongo"
-    environment:
-      ASPNETCORE_ENVIRONMENT: Development
-      MONGO_CONNECTION_STRING: "mongodb://localhost:27017,localhost:27018,localhost:27019/?replicaSet=rs0"
-      # Seguridad (CLAUDE.md 14.1): solo se descarga su JWKS público; no hay llaves compartidas.
-      Seguridad__Url: "${SEGURIDAD_URL:-http://host.docker.internal:5089}"
-      # Modo de pruebas locales (14.3): solo Development y solo con una llave PÚBLICA de prueba.
-      Autenticacion__ModoPruebas: "${EXP_MODO_PRUEBAS:-false}"
-      Autenticacion__PruebasLocales__LlavePublicaPem: "${EXP_PRUEBAS_LLAVE_PUBLICA:-}"
-      # Token de servicio de Seguridad (client_credentials). Vacío mientras Seguridad no lo publique.
-      SEG_CLIENT_SECRET: "${SEG_CLIENT_SECRET:-}"
-    depends_on:
-      mongo:
-        condition: service_healthy
-    restart: unless-stopped
-
-  web:
-    profiles: ["completo"]
-    build:
-      context: .
-      dockerfile: TAIH_ExpedienteClinico.Web/Dockerfile
-    ports:
-      - "5105:5105"
-    environment:
-      ApiBaseUrl: "http://localhost:5104"
+      timeout: 10s
+      retries: 40
+      start_period: 20s
     restart: unless-stopped
 
 volumes:
