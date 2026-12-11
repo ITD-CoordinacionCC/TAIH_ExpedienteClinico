@@ -14,10 +14,11 @@ services:
     image: mongo:8.0
     container_name: expediente-mongo
     entrypoint: ["bash", "/scripts/iniciar-replica.sh"]
+    # Solo desde esta máquina: Mongo no lleva contraseña, no debe quedar visible en la red.
     ports:
-      - "27017:27017"
-      - "27018:27018"
-      - "27019:27019"
+      - "127.0.0.1:27017:27017"
+      - "127.0.0.1:27018:27018"
+      - "127.0.0.1:27019:27019"
     volumes:
       - mongo-datos:/data/rs
       - ./docker/mongo/iniciar-replica.sh:/scripts/iniciar-replica.sh:ro

@@ -7,7 +7,8 @@ COPY . .
 COPY --from=seguridad src /src/TAIH_Seguridad/src
 # bin/obj copiados desde Windows traen rutas locales: se eliminan antes de restaurar.
 RUN find /src -type d \( -name bin -o -name obj \) -prune -exec rm -rf {} +
-RUN dotnet publish TAIH_ExpedienteClinico/TAIH_ExpedienteClinico.csproj -c Release -o /app
+# Los paquetes NuGet quedan en caché entre compilaciones.
+RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages dotnet publish TAIH_ExpedienteClinico/TAIH_ExpedienteClinico.csproj -c Release -o /app
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app

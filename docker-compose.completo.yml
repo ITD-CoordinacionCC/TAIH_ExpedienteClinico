@@ -30,7 +30,7 @@ services:
       # Modo de pruebas locales (14.3): solo Development y solo con una llave PÚBLICA de prueba.
       Autenticacion__ModoPruebas: "${EXP_MODO_PRUEBAS:-false}"
       Autenticacion__PruebasLocales__LlavePublicaPem: "${EXP_PRUEBAS_LLAVE_PUBLICA:-}"
-      # Token de servicio de Seguridad (client_credentials). Vacío mientras Seguridad no lo publique.
+      # Token de servicio de Seguridad (client_credentials). Lo entrega Seguridad al registrar la aplicación (contrato v1.3).
       SEG_CLIENT_SECRET: "${SEG_CLIENT_SECRET:-}"
     depends_on:
       mongo:
@@ -45,4 +45,12 @@ services:
       - "5105:5105"
     environment:
       ApiBaseUrl: "http://localhost:5104"
+      # Inicio de sesión con Seguridad (contrato v1.3). Se activa al poner SEG_CLIENT_SECRET en .env; el servidor de la
+      # página llama a la API por la red de Docker ("mongo" comparte red con ella) y guarda los tokens.
+      ApiInterna: "http://mongo:5104"
+      Seguridad__Url: "${SEGURIDAD_URL:-http://host.docker.internal:5089}"
+      Seguridad__UrlNavegador: "${SEGURIDAD_URL:-http://localhost:5089}"
+      SEG_CLIENT_SECRET: "${SEG_CLIENT_SECRET:-}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     restart: unless-stopped
