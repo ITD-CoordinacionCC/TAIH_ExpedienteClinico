@@ -1,0 +1,30 @@
+/* Ajustes mínimos sobre Bootstrap 5. */
+.json {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: .85rem;
+  max-height: 28rem;
+  overflow: auto;
+}
+
+.uuid {
+  font-family: var(--bs-font-monospace);
+  font-size: .8rem;
+}
+
+.tabla-clic tbody tr {
+  cursor: pointer;
+}
+
+.alerta-grave {
+  border-left: .35rem solid var(--bs-danger);
+}
+
+textarea.codigo {
+  font-family: var(--bs-font-monospace);
+  font-size: .85rem;
+}
+
+main:focus {
+  outline: none;
+}
