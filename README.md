@@ -1,2 +1,121 @@
 # TAIH_ExpedienteClinico
-Sistema de gestión y procesos del área de Expediente Clinico
+
+Módulo **Expediente Clínico (EXP)** del proyecto Hospitalin TAI: API REST (.NET 10, CQRS con MediatR, MongoDB replica set) y frontend Bootstrap separado.
+El diseño completo (colecciones, reglas, permisos y endpoints EXP-1 a EXP-9) está en [CLAUDE.md](CLAUDE.md).
+
+| Pieza | Proyecto | Puerto |
+|---|---|---|
+| API | `TAIH_ExpedienteClinico` | **5104** (http, sin redirección a https) |
+| Frontend Bootstrap | `TAIH_ExpedienteClinico.Web` | **5105** |
+| MongoDB replica set `rs0` | `docker-compose.yml` | 27017, 27018, 27019 |
+
+Especificación OpenAPI: `http://localhost:5104/openapi/v1.json`. Estado: `GET /health`. (La página `/docs` de Scalar queda bloqueada por la CSP de la librería de Seguridad, que no permite scripts en línea.)
+
+## Requisitos
+
+- .NET SDK 10
+- La librería de Seguridad clonada **junto a este repositorio**: `git clone git@github.com:ITD-CoordinacionCC/TAIH_Seguridad.git ../TAIH_Seguridad` (rama `features/develop`). La API la referencia como `..\TAIH_Seguridad` (CLAUDE.md 14.4).
+- Docker Desktop (para el replica set). Sin Docker, ver "Mongo sin Docker" abajo.
+- Opcional, para el reporte de cobertura: `dotnet tool install --global dotnet-reportgenerator-globaltool`
+
+## Autenticación (CLAUDE.md 14)
+
+Seguridad es el **único emisor** de tokens: RS256, `iss=hospital-seguridad`, `aud=hospital-api`. Expediente solo los **valida** con la llave pública que descarga del JWKS de Seguridad (`Seguridad:Url`, en desarrollo `http://localhost:5089`). No hay llaves compartidas, HS256 ni emisores por módulo, y Expediente no emite tokens.
+
+- Usuarios: `rol` y `modulo` pueden venir como lista. Cuentan los roles que empiezan con `EXP_` (`EXP_REGISTRO`, `EXP_MEDICO`, `EXP_ENFERMERIA`, `EXP_RESPONSABLE`, `EXP_ADMIN`) y `modulo` debe contener `EXP`. Los permisos son la unión de esos roles (tabla 6.2).
+- Otros módulos: token de servicio de Seguridad con `rol=SERVICIO` y `modulo=<código>` (CE, URG, HOS, QX, IMG, FAR, TS, ALM). Seguridad todavía no los emite.
+- Plan B, si el Discovery de Seguridad falla: `Seguridad:JwksDirecto=true` descarga `{Seguridad:Url}/.well-known/jwks.json` directo (en caché).
+
+**Modo de pruebas locales (solo Development).** Mientras Seguridad no entregue usuarios de prueba, la API puede aceptar tokens RS256 firmados con una llave de prueba propia. La API **no arranca** si este modo está activo fuera de Development.
+
+```powershell
+# 1. Llave pública de prueba (la privada se crea la primera vez en %LOCALAPPDATA%\TAIH_Expediente, fuera del repo)
+$llave = dotnet run --project tests/TAIH_ExpedienteClinico.TokensPrueba -- llave
+cd TAIH_ExpedienteClinico
+dotnet user-secrets set "Autenticacion:ModoPruebas" "true"
+dotnet user-secrets set "Autenticacion:PruebasLocales:LlavePublicaPem" "$llave"
+cd ..
+# 2. Un token de 60 minutos por rol, o de servicio de un módulo
+dotnet run --project tests/TAIH_ExpedienteClinico.TokensPrueba -- EXP_MEDICO
+dotnet run --project tests/TAIH_ExpedienteClinico.TokensPrueba -- SERVICIO CE
+```
+
+## Secretos (nunca en el repositorio)
+
+| Variable | Qué es |
+|---|---|
+| `MONGO_CONNECTION_STRING` | Cadena de conexión con `replicaSet=rs0`. |
+| `SEG_CLIENT_SECRET` | Secreto de cliente de Expediente en Seguridad, para pedir tokens de servicio (`client_credentials`) al llamar a Trabajo Social. Solo con `Integraciones:TokenServicio:Modo=Seguridad`; mientras Seguridad no los publique se queda `Simulado`. |
+
+Con `dotnet run` se pueden poner en **User Secrets**:
+
+```powershell
+cd TAIH_ExpedienteClinico
+dotnet user-secrets set "Mongo:ConnectionString" "mongodb://localhost:27017,localhost:27018,localhost:27019/?replicaSet=rs0"
+```
+
+Con Docker: copie `.env.example` a `.env` (está en `.gitignore`) y llene solo lo que necesite.
+
+## Cómo correrlo
+
+**Opción A: solo la base en Docker, la API y el frontend con dotnet**
+
+```powershell
+docker compose up -d                     # replica set rs0 (espera a que quede "healthy")
+dotnet run --project TAIH_ExpedienteClinico         # API en http://localhost:5104
+dotnet run --project TAIH_ExpedienteClinico.Web     # frontend en http://localhost:5105
+```
+
+**Opción B: todo en contenedores**
+
+```powershell
+copy .env.example .env    # opcional: SEGURIDAD_URL, modo de pruebas locales
+docker compose --profile completo up -d --build
+```
+
+**Mongo sin Docker (solo para probar en una máquina sin Docker).** Se puede usar un `mongod` 7 local de un solo nodo apagando las transacciones:
+
+```powershell
+$env:MONGO_CONNECTION_STRING = "mongodb://127.0.0.1:27017"
+$env:Mongo__Transacciones = "false"
+dotnet run --project TAIH_ExpedienteClinico
+```
+
+Así no hay réplica de lectura ni transacciones; para la entrega se usa el replica set.
+
+## Usar el frontend
+
+1. Abra `http://localhost:5105`.
+2. Pegue un JWT emitido por Seguridad (o, en Development, uno de la herramienta de tokens de prueba). El token vive solo en la memoria de la pestaña: al recargar hay que volver a pegarlo (14.5).
+
+El menú y los botones se muestran según el rol (CLAUDE.md 6.2). La API vuelve a validar todo: el frontend solo decide qué mostrar.
+
+**Derechohabiencia simulada (TS-A).** Mientras Trabajo Social no publique su API, la respuesta depende del inicio de la CURP:
+
+| Inicio de CURP | Resultado |
+|---|---|
+| `VENC...` (p. ej. `VENC850505MDGRRS02`) | Vencida → no se abre el expediente (409) |
+| `NOEX...` (p. ej. `NOEX000000HDGRRS00`) | Inexistente → no se abre (409) |
+| `CAID...` | Servicio no disponible → se puede continuar sin validar |
+| cualquier otra (p. ej. `VIGE900101HDGRRS01`) | Vigente |
+
+## Integración con otros módulos
+
+- Llaman a `http://<host>:5104` con un **token de servicio emitido por Seguridad** (`rol=SERVICIO`, `modulo=<código>`). Los formatos y endpoints están en la sección 7 de [CLAUDE.md](CLAUDE.md).
+- Pacientes sin identificar (Urgencias, 15.5): `POST /api/pacientes` con `identificado: false`; Registro completa la identidad con `PUT /api/pacientes/{pacienteUuid}/identidad`.
+- Trabajo Social (TS-A y TS-B): `Integraciones:*:Modo` = `Simulado` hasta que exista su API. Después se cambia a `Http` con `BaseUrl` = `http://<host>:5080`.
+- Límite de peticiones (429), cabeceras de seguridad y CORS: librería de Seguridad, sección `Seguridad:Proteccion` de `appsettings.json` (`OrigenesPermitidos` = URL del frontend; cuerpo máximo 15 MB por los adjuntos de EXP-6).
+
+## Pruebas y cobertura
+
+```powershell
+dotnet test tests/TAIH_ExpedienteClinico.UnitTests
+dotnet test tests/TAIH_ExpedienteClinico.IntegrationTests   # levanta su propio MongoDB 7 temporal (EphemeralMongo); no necesita Docker
+powershell -ExecutionPolicy Bypass -File scripts/cobertura.ps1   # ambas, una tras otra, y reporte en cobertura/reporte/index.html
+```
+
+Las pruebas de integración usan MongoDB **7** porque los binarios de MongoDB 8 no arrancan en Windows 10. Los dos proyectos de prueba se corren uno tras otro: en paralelo, el reporte de integración sale vacío. GitHub Actions (`.github/workflows/main.yml`) hace lo mismo, clona también `TAIH_Seguridad` (si es privado, necesita el secret `TAIH_SEGURIDAD_TOKEN`) y publica el reporte como artefacto.
+
+## Respaldos (CU-23)
+
+Se escriben en `Respaldos:Directorio` (por defecto `respaldos/` junto a la API; ignorado por git). **Contienen datos de pacientes**: en un despliegue real apunte `Respaldos__Directorio` a un volumen fuera del repositorio.
