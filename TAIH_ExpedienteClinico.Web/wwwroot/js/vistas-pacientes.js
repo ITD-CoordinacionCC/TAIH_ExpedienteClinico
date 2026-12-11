@@ -4,7 +4,31 @@
 const VistasPacientes = (() => {
   const { esc, vacio, render, aviso, cargando, tabla, opciones, puede, alEnviar, mostrarError, badgeEstado, badgeGravedad } = Ui;
 
+  const ERRORES_INICIO = {
+    'sin-rol': 'Su usuario no tiene un rol en Expediente Clínico. Solicítelo a Seguridad Informática.',
+    'sin-seguridad': 'Seguridad no está disponible en este momento. Inténtelo más tarde.',
+    'inicio-sesion': 'No se pudo completar el inicio de sesión con Seguridad. Inténtelo de nuevo.'
+  };
+
   function login() {
+    if (Api.sso) {
+      const motivo = new URLSearchParams(location.search).get('error');
+      const error = ERRORES_INICIO[motivo];
+      // En Seguridad hay una sesión abierta sin rol aquí: sin salir de ella, volvería a rechazarlo.
+      const conSesion = Api.autenticado() || motivo === 'sin-rol';
+      render(`
+        <div class="row justify-content-center"><div class="col-lg-5">
+          <div class="card"><div class="card-body text-center p-4">
+            <h1 class="h3 mb-3">Expediente Clínico</h1>
+            ${error || conSesion ? `<div class="alert alert-warning text-start">${esc(error || ERRORES_INICIO['sin-rol'])}</div>` : ''}
+            <p class="text-body-secondary">Entre con su usuario del hospital. La contraseña se escribe en la página de Seguridad.</p>
+            <a class="btn btn-primary btn-lg" href="/sesion/entrar">Iniciar sesión</a>
+            ${conSesion ? '<button class="btn btn-link d-block mx-auto mt-2" id="btn-otra-cuenta">Salir y usar otra cuenta</button>' : ''}
+          </div></div>
+        </div></div>`);
+      document.getElementById('btn-otra-cuenta')?.addEventListener('click', Api.salir);
+      return;
+    }
     render(`
       <div class="row justify-content-center"><div class="col-lg-7">
         <h1 class="h3 mb-3">Iniciar sesión</h1>
@@ -13,7 +37,7 @@ const VistasPacientes = (() => {
             <label class="form-label" for="token">Token JWT emitido por Seguridad</label>
             <textarea class="form-control codigo" id="token" name="token" rows="4" required placeholder="eyJhbGciOiJSUzI1NiIs..."></textarea>
             <div class="form-text">El token se guarda solo en la memoria de esta pestaña: al recargar o cerrar la página hay que volver a pegarlo.
-              Mientras Seguridad no tenga su pantalla de inicio de sesión, el token se obtiene con su <span class="codigo">POST /api/auth/login</span>.</div>
+              El inicio de sesión con Seguridad se activa al configurar <span class="codigo">SEG_CLIENT_SECRET</span>.</div>
             <button class="btn btn-primary mt-3" type="submit">Entrar</button>
           </form>
           <div id="error-token" class="mt-2"></div>

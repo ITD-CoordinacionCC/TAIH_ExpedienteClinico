@@ -34,10 +34,14 @@ const App = (() => {
           <li class="nav-item"><a class="nav-link ${ruta === href ? 'active' : ''}" href="${href}">${esc(titulo)}</a></li>`).join('')
       : '';
     document.getElementById('menu-sesion').innerHTML = s
-      ? `<span title="personalUuid ${esc(s.personalUuid || '')}">${esc(Ui.nombreRoles(s.roles))}</span>
+      ? `<span title="personalUuid ${esc(s.personalUuid || '')}">${esc([s.nombre, Ui.nombreRoles(s.roles)].filter(Boolean).join(' · '))}</span>
          <button class="btn btn-sm btn-outline-light" id="btn-salir">Salir</button>`
       : '';
     document.getElementById('btn-salir')?.addEventListener('click', () => {
+      if (Api.sso) {
+        Api.salir();
+        return;
+      }
       Api.cerrarSesion();
       location.hash = '#/login';
       navegar();
@@ -49,7 +53,7 @@ const App = (() => {
     bootstrap.Modal.getInstance(document.getElementById('modal'))?.hide();
     pintarMenu();
 
-    if (!Api.sesion()) {
+    if (!Api.sesion()?.roles.length) {
       VistasPacientes.login();
       return;
     }
@@ -86,11 +90,14 @@ const App = (() => {
 
   window.addEventListener('hashchange', navegar);
   window.addEventListener('sesion-expirada', () => {
-    Ui.aviso('La sesión expiró o el token no es válido. Inicie sesión de nuevo.', 'warning');
+    Ui.aviso('La sesión expiró. Inicie sesión de nuevo.', 'warning');
     // Después de que la vista que hizo la llamada termine de mostrar su error.
     setTimeout(navegar, 0);
   });
-  document.addEventListener('DOMContentLoaded', navegar);
+  document.addEventListener('DOMContentLoaded', async () => {
+    await Api.cargarSesion();
+    navegar();
+  });
 
   return { sesionIniciada, navegar };
 })();

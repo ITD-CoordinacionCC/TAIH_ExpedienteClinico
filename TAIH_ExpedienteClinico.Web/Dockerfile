@@ -2,9 +2,9 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS compilacion
 WORKDIR /src
 COPY TAIH_ExpedienteClinico.Web/TAIH_ExpedienteClinico.Web.csproj TAIH_ExpedienteClinico.Web/
-RUN dotnet restore TAIH_ExpedienteClinico.Web/TAIH_ExpedienteClinico.Web.csproj
+RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages dotnet restore TAIH_ExpedienteClinico.Web/TAIH_ExpedienteClinico.Web.csproj
 COPY TAIH_ExpedienteClinico.Web/ TAIH_ExpedienteClinico.Web/
-RUN dotnet publish TAIH_ExpedienteClinico.Web/TAIH_ExpedienteClinico.Web.csproj -c Release -o /app --no-restore
+RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages dotnet publish TAIH_ExpedienteClinico.Web/TAIH_ExpedienteClinico.Web.csproj -c Release -o /app --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app

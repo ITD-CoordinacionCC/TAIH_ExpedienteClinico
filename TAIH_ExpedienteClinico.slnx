@@ -3,6 +3,7 @@
     <Project Path="tests/TAIH_ExpedienteClinico.IntegrationTests/TAIH_ExpedienteClinico.IntegrationTests.csproj" />
     <Project Path="tests/TAIH_ExpedienteClinico.TokensPrueba/TAIH_ExpedienteClinico.TokensPrueba.csproj" />
     <Project Path="tests/TAIH_ExpedienteClinico.UnitTests/TAIH_ExpedienteClinico.UnitTests.csproj" />
+    <Project Path="tests/TAIH_ExpedienteClinico.WebTests/TAIH_ExpedienteClinico.WebTests.csproj" />
   </Folder>
   <Project Path="TAIH_ExpedienteClinico.Application/TAIH_ExpedienteClinico.Application.csproj" />
   <Project Path="TAIH_ExpedienteClinico.Domain/TAIH_ExpedienteClinico.Domain.csproj" />

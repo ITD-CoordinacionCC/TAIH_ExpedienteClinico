@@ -1,18 +1,25 @@
-using System.Text.Json;
+using TAIH_ExpedienteClinico.Web;
 
-// Frontend del módulo Expediente Clínico: sitio estático en Bootstrap 5 (wwwroot) que consume la API (puerto 5104).
-// No guarda datos ni secretos: el token vive solo en la memoria de la pestaña y se manda como Bearer a la API.
+// Frontend del módulo Expediente Clínico: sitio en Bootstrap 5 (wwwroot) que consume la API (puerto 5104).
+//
+// Con Seguridad configurada (Seguridad:Url y SEG_CLIENT_SECRET) el usuario inicia sesión en Seguridad (SSO, contrato
+// v1.3): los tokens se quedan en este servidor y el navegador solo tiene una cookie HttpOnly. Las llamadas a /api pasan
+// por aquí, que les agrega el token. Sin Seguridad configurada, se pega un token de pruebas (solo en memoria).
 var builder = WebApplication.CreateBuilder(args);
+if (builder.Configuration["SEG_CLIENT_SECRET"] is { Length: > 0 } secreto)
+{
+    builder.Configuration["Seguridad:ClientSecret"] = secreto;
+}
+
+var sso = builder.Configuration.GetSection(SsoOpciones.Seccion).Get<SsoOpciones>() ?? new SsoOpciones();
+if (sso.Activo)
+{
+    builder.Services.AgregarSesionSeguridad(sso);
+}
+
 var app = builder.Build();
 
-// URL de la API para el navegador. Vacía = mismo host que la página, puerto 5104 (sirve igual en localhost o en la red local).
-var apiBaseUrl = builder.Configuration["ApiBaseUrl"] ?? string.Empty;
-var configuracion = "window.EXP_CONFIG = " + JsonSerializer.Serialize(new
-{
-    apiBaseUrl,
-    puertoApi = builder.Configuration.GetValue("PuertoApi", 5104)
-}) + ";";
-
+var configuracion = ConfiguracionNavegador.Crear(app.Configuration, sso.Activo);
 app.MapGet("/config.js", () => Results.Text(configuracion, "text/javascript; charset=utf-8"));
 app.MapGet("/health", () => Results.Text("OK"));
 
@@ -21,5 +28,12 @@ app.UseStaticFiles(new StaticFileOptions
 {
     OnPrepareResponse = contexto => contexto.Context.Response.Headers.CacheControl = "no-cache"
 });
+
+if (sso.Activo)
+{
+    app.UseAuthentication();
+    app.UseAuthorization();
+    app.MapearSesionSeguridad(app.Configuration["ApiInterna"] ?? "http://localhost:5104");
+}
 
 app.Run();

@@ -47,6 +47,9 @@ jobs:
       - name: Pruebas de integracion
         run: dotnet test ./tests/TAIH_ExpedienteClinico.IntegrationTests --no-build --configuration Release --settings coverage.runsettings --results-directory ./cobertura
 
+      - name: Pruebas del frontend (inicio de sesion con Seguridad)
+        run: dotnet test ./tests/TAIH_ExpedienteClinico.WebTests --no-build --configuration Release --settings coverage.runsettings --results-directory ./cobertura
+
       - name: Reporte de cobertura
         run: |
           dotnet tool install --global dotnet-reportgenerator-globaltool

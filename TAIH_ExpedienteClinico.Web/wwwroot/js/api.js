@@ -3,13 +3,16 @@
 /**
  * Cliente de la API de Expediente Clínico.
  * - Envía y recibe el formato del contrato: { data: { type, attributes } } y { errors: [...] }.
- * - El token (JWT RS256 emitido por Seguridad) vive solo en memoria de esta pestaña: nunca en localStorage ni
- *   sessionStorage ni en la URL (CLAUDE.md 14.5). Al recargar la página hay que volver a iniciar sesión.
+ * - Con SSO (cfg.sso) el token se queda en el servidor de la página: aquí solo hay una cookie HttpOnly y las llamadas
+ *   van a /api del mismo sitio. Sin SSO se usa un token de pruebas pegado a mano, solo en memoria de esta pestaña:
+ *   nunca en localStorage ni sessionStorage ni en la URL (CLAUDE.md 14.5).
  */
 const Api = (() => {
   const cfg = window.EXP_CONFIG || {};
-  const base = (cfg.apiBaseUrl || `${location.protocol}//${location.hostname}:${cfg.puertoApi || 5104}`).replace(/\/$/, '');
+  const sso = cfg.sso === true;
+  const base = sso ? '' : (cfg.apiBaseUrl || `${location.protocol}//${location.hostname}:${cfg.puertoApi || 5104}`).replace(/\/$/, '');
   let tokenActual = null;
+  let sesionSso = null;
 
   /** Error de la API con la lista de errores del contrato. */
   class ErrorApi extends Error {
@@ -39,14 +42,14 @@ const Api = (() => {
   /** Datos de la sesión actual (claims del token) o null si no hay sesión vigente. */
   function sesion() {
     const jwt = token();
-    const datos = jwt && decodificar(jwt);
+    const datos = sso ? sesionSso : jwt && decodificar(jwt);
     if (!datos || (datos.exp && datos.exp * 1000 < Date.now())) {
       return null;
     }
     // Roles de Expediente: los que empiezan con EXP_, y el claim modulo debe contener EXP (14.2).
     const modulos = lista(datos.modulo);
     const roles = modulos.includes('EXP') ? lista(datos.rol).filter(r => r.startsWith('EXP_')) : [];
-    return { roles, modulos, personalUuid: datos.personalUuid, sub: datos.sub, expira: datos.exp ? new Date(datos.exp * 1000) : null };
+    return { roles, modulos, personalUuid: datos.personalUuid, sub: datos.sub, nombre: datos.nombre, expira: datos.exp ? new Date(datos.exp * 1000) : null };
   }
 
   function guardarToken(jwt) {
@@ -63,13 +66,30 @@ const Api = (() => {
     }
   }
 
-  const cerrarSesion = () => { tokenActual = null; };
+  const cerrarSesion = () => { tokenActual = null; sesionSso = null; };
+
+  /** Con SSO pregunta al servidor de la página quién inició sesión. */
+  async function cargarSesion() {
+    if (!sso) return;
+    const datos = await fetch('/sesion', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
+    sesionSso = datos?.autenticado ? datos : null;
+  }
+
+  /** Cierra la sesión en Expediente y en Seguridad. */
+  function salir() {
+    cerrarSesion();
+    const formulario = Object.assign(document.createElement('form'), { method: 'post', action: '/sesion/salir' });
+    document.body.append(formulario);
+    formulario.submit();
+  }
+
+  const encabezadosAuth = () => sso ? { 'X-Expediente': '1' } : token() ? { Authorization: `Bearer ${token()}` } : {};
+
+  /** Con SSO: hay sesión de Seguridad, aunque el usuario no tenga un rol EXP_*. */
+  const autenticado = () => sesionSso !== null;
 
   async function solicitar(metodo, ruta, atributos, tipo) {
-    const opciones = { method: metodo, headers: { Accept: 'application/json' } };
-    if (token()) {
-      opciones.headers.Authorization = `Bearer ${token()}`;
-    }
+    const opciones = { method: metodo, headers: { Accept: 'application/json', ...encabezadosAuth() } };
     if (atributos !== undefined) {
       opciones.headers['Content-Type'] = 'application/json';
       opciones.body = JSON.stringify({ data: { type: tipo || 'peticion', attributes: atributos } });
@@ -79,7 +99,7 @@ const Api = (() => {
     try {
       respuesta = await fetch(base + ruta, opciones);
     } catch {
-      throw new ErrorApi(0, [{ code: 'SIN_CONEXION', title: 'Sin conexión', detail: `No se pudo contactar la API en ${base}. ¿Está corriendo?` }]);
+      throw new ErrorApi(0, [{ code: 'SIN_CONEXION', title: 'Sin conexión', detail: `No se pudo contactar la API en ${base || location.origin}. ¿Está corriendo?` }]);
     }
 
     const esJson = (respuesta.headers.get('content-type') || '').includes('json');
@@ -97,7 +117,7 @@ const Api = (() => {
 
   /** Descarga un archivo (PDF, imagen). Usa el nombre de Content-Disposition si el navegador puede leerlo. */
   async function descargar(ruta, nombrePorDefecto) {
-    const respuesta = await fetch(base + ruta, { headers: { Authorization: `Bearer ${token()}` } });
+    const respuesta = await fetch(base + ruta, { headers: encabezadosAuth() });
     if (!respuesta.ok) {
       const cuerpo = (respuesta.headers.get('content-type') || '').includes('json') ? await respuesta.json() : null;
       throw new ErrorApi(respuesta.status, cuerpo?.errors || []);
@@ -112,6 +132,10 @@ const Api = (() => {
 
   return {
     base,
+    sso,
+    cargarSesion,
+    autenticado,
+    salir,
     ErrorApi,
     sesion,
     guardarToken,

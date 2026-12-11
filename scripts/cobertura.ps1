@@ -7,7 +7,7 @@ $salida = Join-Path $raiz 'cobertura'
 
 if (Test-Path $salida) { Remove-Item -Recurse -Force $salida }
 
-foreach ($proyecto in 'TAIH_ExpedienteClinico.UnitTests', 'TAIH_ExpedienteClinico.IntegrationTests') {
+foreach ($proyecto in 'TAIH_ExpedienteClinico.UnitTests', 'TAIH_ExpedienteClinico.IntegrationTests', 'TAIH_ExpedienteClinico.WebTests') {
     dotnet test (Join-Path $raiz "tests/$proyecto") --settings (Join-Path $raiz 'coverage.runsettings') --results-directory $salida
     if ($LASTEXITCODE -ne 0) { throw "Fallaron las pruebas de $proyecto." }
 }
