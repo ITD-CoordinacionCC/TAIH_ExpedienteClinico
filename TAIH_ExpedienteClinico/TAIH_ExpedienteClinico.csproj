@@ -1,13 +1,24 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>b9a32060-ab03-4fd4-aa03-24092c5eb678</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.14" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.14" />
+    <PackageReference Include="Scalar.AspNetCore" Version="3.4.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TAIH_ExpedienteClinico.Application\TAIH_ExpedienteClinico.Application.csproj" />
+    <ProjectReference Include="..\TAIH_ExpedienteClinico.Infrastructure\TAIH_ExpedienteClinico.Infrastructure.csproj" />
+    <ProjectReference Include="..\TAIH_ExpedienteClinico.Domain\TAIH_ExpedienteClinico.Domain.csproj" />
+    <!-- Librería de Seguridad (CLAUDE.md 14.4). Se espera clonada junto a este repositorio: ..\TAIH_Seguridad -->
+    <ProjectReference Include="..\..\TAIH_Seguridad\src\TAIH.Seguridad.SecurityLibrary\TAIH.Seguridad.SecurityLibrary.csproj" />
   </ItemGroup>
 
 </Project>

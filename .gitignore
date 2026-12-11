@@ -55,3 +55,37 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+# Expediente Clínico: reportes de cobertura y respaldos (contienen datos de pacientes; nunca al repositorio)
+cobertura/
+respaldos/
+**/respaldos/
+
+
+# Visual Studio / VS Code / Rider: configuración local del usuario
+.vs/
+*.user
+*.suo
+*.rsuser
+.idea/
+
+# Variables de entorno locales: solo se sube .env.example (sin valores reales)
+.env.*
+!.env.example
+
+# Llaves y certificados: nunca al repositorio (las llaves de prueba se generan al vuelo)
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Logs
+*.log
+
+# Datos locales de MongoDB (si se monta una carpeta en lugar del volumen de Docker)
+data/db/
+mongo-datos/
+docker/mongo/datos/
+
+# Librería de Seguridad clonada por el workflow de CI
+_seguridad/

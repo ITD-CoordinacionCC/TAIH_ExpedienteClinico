@@ -1,3 +1,15 @@
 <Solution>
+  <Folder Name="/tests/">
+    <Project Path="tests/TAIH_ExpedienteClinico.IntegrationTests/TAIH_ExpedienteClinico.IntegrationTests.csproj" />
+    <Project Path="tests/TAIH_ExpedienteClinico.TokensPrueba/TAIH_ExpedienteClinico.TokensPrueba.csproj" />
+    <Project Path="tests/TAIH_ExpedienteClinico.UnitTests/TAIH_ExpedienteClinico.UnitTests.csproj" />
+  </Folder>
+  <Project Path="TAIH_ExpedienteClinico.Application/TAIH_ExpedienteClinico.Application.csproj" />
+  <Project Path="TAIH_ExpedienteClinico.Domain/TAIH_ExpedienteClinico.Domain.csproj" />
+  <Project Path="TAIH_ExpedienteClinico.Infrastructure/TAIH_ExpedienteClinico.Infrastructure.csproj" />
+  <Project Path="TAIH_ExpedienteClinico.Web/TAIH_ExpedienteClinico.Web.csproj" />
   <Project Path="TAIH_ExpedienteClinico/TAIH_ExpedienteClinico.csproj" />
+  <Folder Name="/externos/">
+    <Project Path="../TAIH_Seguridad/src/TAIH.Seguridad.SecurityLibrary/TAIH.Seguridad.SecurityLibrary.csproj" />
+  </Folder>
 </Solution>
