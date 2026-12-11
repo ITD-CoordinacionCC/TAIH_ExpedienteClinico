@@ -186,7 +186,7 @@ public sealed class IntegracionesTests
         Assert.Equal("tok-1", await proveedor.ObtenerAsync(CancellationToken.None));
         Assert.Equal("tok-1", await proveedor.ObtenerAsync(CancellationToken.None));
         Assert.Equal(1, llamadas);
-        Assert.Equal("/api/auth/token", servidor.Ultima!.RequestUri!.AbsolutePath);
+        Assert.Equal("/connect/token", servidor.Ultima!.RequestUri!.AbsolutePath);
         Assert.Contains("grant_type=client_credentials", cuerpo);
         Assert.Contains("client_id=expediente", cuerpo);
 

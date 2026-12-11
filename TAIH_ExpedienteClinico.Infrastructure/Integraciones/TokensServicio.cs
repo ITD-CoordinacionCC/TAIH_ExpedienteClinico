@@ -22,7 +22,7 @@ public sealed class TokenServicioSimulado : ITokenServicioProvider
 }
 
 /// <summary>
-/// OAuth2 client_credentials contra <c>POST {Seguridad:Url}/api/auth/token</c>. Guarda el token en caché y lo
+/// OAuth2 client_credentials contra <c>POST {Seguridad:Url}/connect/token</c>. Guarda el token en caché y lo
 /// renueva un minuto antes de que expire. El secreto llega por <c>SEG_CLIENT_SECRET</c>.
 /// </summary>
 public sealed class TokenServicioSeguridad(
@@ -60,7 +60,7 @@ public sealed class TokenServicioSeguridad(
                 ["client_secret"] = seguridad.ClientSecret
             });
 
-            using var respuesta = await fabrica.CreateClient(NombreCliente).PostAsync("api/auth/token", formulario, ct);
+            using var respuesta = await fabrica.CreateClient(NombreCliente).PostAsync("connect/token", formulario, ct);
             respuesta.EnsureSuccessStatusCode();
             var token = await respuesta.Content.ReadFromJsonAsync<RespuestaToken>(ct)
                         ?? throw new HttpRequestException("Seguridad respondió sin token.");

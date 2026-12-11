@@ -17,7 +17,7 @@ public class IntegracionesOpciones
 
     /// <summary>
     /// Cómo obtiene Expediente su token de servicio para llamar a otros módulos (CLAUDE.md 14.3):
-    /// <c>Simulado</c> (texto fijo; hoy Seguridad aún no emite tokens de servicio) o <c>Seguridad</c> (client_credentials).
+    /// <c>Simulado</c> (texto fijo; mientras Seguridad no registre a Expediente) o <c>Seguridad</c> (client_credentials).
     /// </summary>
     public IntegracionOpciones TokenServicio { get; set; } = new();
 }
