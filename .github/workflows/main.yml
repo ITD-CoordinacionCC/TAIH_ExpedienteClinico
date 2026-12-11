@@ -15,6 +15,19 @@ jobs:
       - name: Checkout del codigo
         uses: actions/checkout@v4
 
+      # Libreria de Seguridad (CLAUDE.md 14.4). El proyecto la referencia como ../TAIH_Seguridad.
+      # Si el repositorio de Seguridad es privado, crear el secret TAIH_SEGURIDAD_TOKEN (token de solo lectura).
+      - name: Checkout de la libreria de Seguridad
+        uses: actions/checkout@v4
+        with:
+          repository: ITD-CoordinacionCC/TAIH_Seguridad
+          ref: features/develop
+          path: _seguridad
+          token: ${{ secrets.TAIH_SEGURIDAD_TOKEN || github.token }}
+
+      - name: Ubicar la libreria junto al repositorio
+        run: ln -s "$GITHUB_WORKSPACE/_seguridad" "$GITHUB_WORKSPACE/../TAIH_Seguridad"
+
       - name: Configurar .NET 10
         uses: actions/setup-dotnet@v4
         with:
@@ -25,3 +38,23 @@ jobs:
 
       - name: Compilar solucion
         run: dotnet build ./TAIH_ExpedienteClinico.slnx --no-restore --configuration Release
+
+      # Las dos suites se corren una tras otra: en paralelo el colector de cobertura puede perder datos.
+      - name: Pruebas unitarias
+        run: dotnet test ./tests/TAIH_ExpedienteClinico.UnitTests --no-build --configuration Release --settings coverage.runsettings --results-directory ./cobertura
+
+      # Usan un MongoDB real en memoria (EphemeralMongo, replica set de un nodo); no necesitan Docker ni secretos.
+      - name: Pruebas de integracion
+        run: dotnet test ./tests/TAIH_ExpedienteClinico.IntegrationTests --no-build --configuration Release --settings coverage.runsettings --results-directory ./cobertura
+
+      - name: Reporte de cobertura
+        run: |
+          dotnet tool install --global dotnet-reportgenerator-globaltool
+          reportgenerator -reports:"./cobertura/**/coverage.cobertura.xml" -targetdir:"./cobertura/reporte" -reporttypes:"Html;TextSummary;MarkdownSummaryGithub"
+          cat ./cobertura/reporte/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publicar reporte de cobertura
+        uses: actions/upload-artifact@v4
+        with:
+          name: cobertura
+          path: ./cobertura/reporte
