@@ -69,6 +69,12 @@ powershell -ExecutionPolicy Bypass -File scripts/iniciar.ps1 -Detener
 
 Guía para los demás módulos: [docs/GUIA-INTEGRACION-EXPEDIENTE.md](docs/GUIA-INTEGRACION-EXPEDIENTE.md).
 
+**Demostración para la revisión** (réplica, CQRS con MediatR y reglas del contrato, paso a paso; `-Falla` apaga el nodo primario de Mongo para mostrar que otro toma su lugar). Guion de la presentación: [docs/PRESENTACION.md](docs/PRESENTACION.md).
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/demo.ps1 -Falla
+```
+
 **Opción A: solo la base en Docker, la API y el frontend con dotnet**
 
 ```powershell

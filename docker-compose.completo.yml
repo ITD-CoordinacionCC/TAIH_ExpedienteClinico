@@ -30,6 +30,9 @@ services:
       Autenticacion__PruebasLocales__LlavePublicaPem: "${EXP_PRUEBAS_LLAVE_PUBLICA:-}"
       # Token de servicio de Seguridad (client_credentials). Lo entrega Seguridad al registrar la aplicación (contrato v1.3).
       SEG_CLIENT_SECRET: "${SEG_CLIENT_SECRET:-}"
+    # CU-23: los respaldos sobreviven a reconstruir el contenedor. Contienen datos de pacientes: nunca van al repositorio.
+    volumes:
+      - respaldos:/app/respaldos
     depends_on:
       mongo:
         condition: service_healthy
@@ -52,3 +55,6 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped
+
+volumes:
+  respaldos:
