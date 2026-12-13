@@ -1,0 +1,4 @@
+[submodule "externos/TAIH_Seguridad"]
+	path = externos/TAIH_Seguridad
+	url = ../TAIH_Seguridad.git
+	branch = features/develop

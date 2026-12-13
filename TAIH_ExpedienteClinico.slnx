@@ -11,6 +11,6 @@
   <Project Path="TAIH_ExpedienteClinico.Web/TAIH_ExpedienteClinico.Web.csproj" />
   <Project Path="TAIH_ExpedienteClinico/TAIH_ExpedienteClinico.csproj" />
   <Folder Name="/externos/">
-    <Project Path="../TAIH_Seguridad/src/TAIH.Seguridad.SecurityLibrary/TAIH.Seguridad.SecurityLibrary.csproj" />
+    <Project Path="externos/TAIH_Seguridad/src/TAIH.Seguridad.SecurityLibrary/TAIH.Seguridad.SecurityLibrary.csproj" />
   </Folder>
 </Solution>

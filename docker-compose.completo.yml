@@ -2,8 +2,8 @@
 #
 #   docker compose -f docker-compose.yml -f docker-compose.completo.yml up -d --build
 #
-# La API se compila con la librería de Seguridad (TAIH.Seguridad.SecurityLibrary), que debe estar clonada junto a
-# este repositorio: ../TAIH_Seguridad (se pasa al build como contexto adicional "seguridad").
+# La API se compila con la librería de Seguridad (TAIH.Seguridad.SecurityLibrary), que viene en el submódulo
+# externos/TAIH_Seguridad: clone con  git clone --recurse-submodules  o corra  git submodule update --init.
 # No corra a la vez `dotnet run` de la API: ambos usan el puerto 5104.
 
 services:
@@ -19,8 +19,6 @@ services:
     build:
       context: .
       dockerfile: TAIH_ExpedienteClinico/Dockerfile
-      additional_contexts:
-        seguridad: ../TAIH_Seguridad
     network_mode: "service:mongo"
     environment:
       ASPNETCORE_ENVIRONMENT: Development

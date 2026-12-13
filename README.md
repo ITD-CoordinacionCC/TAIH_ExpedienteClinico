@@ -14,7 +14,7 @@ Especificación OpenAPI: `http://localhost:5104/openapi/v1.json`. Estado: `GET /
 ## Requisitos
 
 - .NET SDK 10
-- La librería de Seguridad clonada **junto a este repositorio**: `git clone git@github.com:ITD-CoordinacionCC/TAIH_Seguridad.git ../TAIH_Seguridad` (rama `features/develop`). La API la referencia como `..\TAIH_Seguridad` (CLAUDE.md 14.4).
+- La librería de Seguridad viene **dentro de este repositorio** como submódulo (`externos/TAIH_Seguridad`, rama `features/develop`, CLAUDE.md 14.4). Clone con `git clone --recurse-submodules <url>`; si ya lo clonó sin esa opción, corra `git submodule update --init`. No hace falta tener encendido ningún otro módulo: Trabajo Social y los tokens de servicio están en modo `Simulado` y `scripts/iniciar.ps1` levanta una Seguridad local desde el submódulo.
 - Docker Desktop (para el replica set). Sin Docker, ver "Mongo sin Docker" abajo.
 - Opcional, para el reporte de cobertura: `dotnet tool install --global dotnet-reportgenerator-globaltool`
 
@@ -158,7 +158,7 @@ dotnet test tests/TAIH_ExpedienteClinico.IntegrationTests   # levanta su propio 
 powershell -ExecutionPolicy Bypass -File scripts/cobertura.ps1   # ambas, una tras otra, y reporte en cobertura/reporte/index.html
 ```
 
-Las pruebas de integración usan MongoDB **7** porque los binarios de MongoDB 8 no arrancan en Windows 10. Los dos proyectos de prueba se corren uno tras otro: en paralelo, el reporte de integración sale vacío. GitHub Actions (`.github/workflows/main.yml`) hace lo mismo, clona también `TAIH_Seguridad` (si es privado, necesita el secret `TAIH_SEGURIDAD_TOKEN`) y publica el reporte como artefacto.
+Las pruebas de integración usan MongoDB **7** porque los binarios de MongoDB 8 no arrancan en Windows 10. Los dos proyectos de prueba se corren uno tras otro: en paralelo, el reporte de integración sale vacío. GitHub Actions (`.github/workflows/main.yml`) hace lo mismo, descarga también el submódulo de Seguridad (si es privado, necesita el secret `TAIH_SEGURIDAD_TOKEN`) y publica el reporte como artefacto.
 
 ## Respaldos (CU-23)
 

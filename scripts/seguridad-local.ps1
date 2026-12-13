@@ -14,7 +14,7 @@ param([switch]$Detener)
 
 $ErrorActionPreference = "Stop"
 $raiz = Split-Path -Parent $PSScriptRoot
-$seguridad = Join-Path (Split-Path -Parent $raiz) "TAIH_Seguridad"
+$seguridad = Join-Path $raiz "externos\TAIH_Seguridad"
 $carpeta = Join-Path $env:LOCALAPPDATA "TAIH_Expediente\seguridad-local"
 $archivoDatos = Join-Path $carpeta "datos.json"
 $archivoPid = Join-Path $carpeta "api.pid"
@@ -39,7 +39,7 @@ if ($Detener) {
     exit 0
 }
 
-if (-not (Test-Path $seguridad)) { throw "No se encontró $seguridad. Clone TAIH_Seguridad junto a este repositorio." }
+if (-not (Test-Path (Join-Path $seguridad "src"))) { git -C $raiz submodule update --init externos/TAIH_Seguridad; if (-not (Test-Path (Join-Path $seguridad "src"))) { throw "No se pudo descargar Seguridad (submódulo externos/TAIH_Seguridad). Revise su acceso al repositorio TAIH_Seguridad." } }
 New-Item -ItemType Directory -Force $carpeta | Out-Null
 
 function Nuevo-Secreto {

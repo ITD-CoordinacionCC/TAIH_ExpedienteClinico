@@ -17,8 +17,8 @@
     <ProjectReference Include="..\TAIH_ExpedienteClinico.Application\TAIH_ExpedienteClinico.Application.csproj" />
     <ProjectReference Include="..\TAIH_ExpedienteClinico.Infrastructure\TAIH_ExpedienteClinico.Infrastructure.csproj" />
     <ProjectReference Include="..\TAIH_ExpedienteClinico.Domain\TAIH_ExpedienteClinico.Domain.csproj" />
-    <!-- Librería de Seguridad (CLAUDE.md 14.4). Se espera clonada junto a este repositorio: ..\TAIH_Seguridad -->
-    <ProjectReference Include="..\..\TAIH_Seguridad\src\TAIH.Seguridad.SecurityLibrary\TAIH.Seguridad.SecurityLibrary.csproj" />
+    <!-- Librería de Seguridad (CLAUDE.md 14.4). Viene como submódulo de git en externos\TAIH_Seguridad (clonar con recurse-submodules). -->
+    <ProjectReference Include="..\externos\TAIH_Seguridad\src\TAIH.Seguridad.SecurityLibrary\TAIH.Seguridad.SecurityLibrary.csproj" />
   </ItemGroup>
 
 </Project>

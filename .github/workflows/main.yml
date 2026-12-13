@@ -12,21 +12,13 @@ jobs:
     needs: call_env
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout del codigo
-        uses: actions/checkout@v4
-
-      # Libreria de Seguridad (CLAUDE.md 14.4). El proyecto la referencia como ../TAIH_Seguridad.
+      # Incluye el submodulo externos/TAIH_Seguridad (libreria de Seguridad, CLAUDE.md 14.4).
       # Si el repositorio de Seguridad es privado, crear el secret TAIH_SEGURIDAD_TOKEN (token de solo lectura).
-      - name: Checkout de la libreria de Seguridad
+      - name: Checkout del codigo y de la libreria de Seguridad
         uses: actions/checkout@v4
         with:
-          repository: ITD-CoordinacionCC/TAIH_Seguridad
-          ref: features/develop
-          path: _seguridad
+          submodules: recursive
           token: ${{ secrets.TAIH_SEGURIDAD_TOKEN || github.token }}
-
-      - name: Ubicar la libreria junto al repositorio
-        run: ln -s "$GITHUB_WORKSPACE/_seguridad" "$GITHUB_WORKSPACE/../TAIH_Seguridad"
 
       - name: Configurar .NET 10
         uses: actions/setup-dotnet@v4
