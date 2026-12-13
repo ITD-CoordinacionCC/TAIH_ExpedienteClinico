@@ -58,6 +58,17 @@ Con Docker: copie `.env.example` a `.env` (está en `.gitignore`) y llene solo l
 
 ## Cómo correrlo
 
+**Lo más fácil: todo con un comando** (abre Docker, prepara Seguridad y el `.env`, y levanta la base, la API y la página):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/iniciar.ps1                              # en esta máquina
+powershell -ExecutionPolicy Bypass -File scripts/iniciar.ps1 -Red -IpSeguridad <IP>       # con otros equipos, misma Seguridad
+powershell -ExecutionPolicy Bypass -File scripts/iniciar.ps1 -Red                         # con otros equipos, tokens de prueba
+powershell -ExecutionPolicy Bypass -File scripts/iniciar.ps1 -Detener
+```
+
+Guía para los demás módulos: [docs/GUIA-INTEGRACION-EXPEDIENTE.md](docs/GUIA-INTEGRACION-EXPEDIENTE.md).
+
 **Opción A: solo la base en Docker, la API y el frontend con dotnet**
 
 ```powershell

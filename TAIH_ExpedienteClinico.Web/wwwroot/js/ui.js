@@ -107,8 +107,6 @@ const Ui = (() => {
 
   const badgeGravedad = g => `<span class="badge text-bg-${{ GRAVE: 'danger', MODERADA: 'warning', LEVE: 'secondary' }[g] || 'light'}">${esc(g)}</span>`;
 
-  const json = valor => `<pre class="json bg-body-secondary rounded p-2 mb-0">${esc(JSON.stringify(valor, null, 2))}</pre>`;
-
   function tabla(columnas, filas, opciones = {}) {
     if (!filas.length) return `<p class="text-body-secondary">${esc(opciones.vacio || 'Sin registros.')}</p>`;
     return `<div class="table-responsive"><table class="table table-sm table-hover align-middle ${opciones.clic ? 'tabla-clic' : ''}">
@@ -117,9 +115,9 @@ const Ui = (() => {
     </table></div>`;
   }
 
-  function opciones(valores, seleccionado, conVacio = false) {
+  function opciones(valores, seleccionado, conVacio = false, texto = v => v) {
     return (conVacio ? '<option value="">—</option>' : '') +
-      valores.map(v => `<option value="${esc(v)}" ${v === seleccionado ? 'selected' : ''}>${esc(v)}</option>`).join('');
+      valores.map(v => `<option value="${esc(v)}" ${v === seleccionado ? 'selected' : ''}>${esc(texto(v))}</option>`).join('');
   }
 
   /** Permisos por rol (tabla 6.2 de CLAUDE.md). Solo decide qué se muestra; la API vuelve a validar todo. */
@@ -147,6 +145,6 @@ const Ui = (() => {
 
   return {
     esc, vacio, render, aviso, errorHtml, mostrarError, cargando, modal, cerrarModal, leerFormulario, alEnviar,
-    aFechaHora, ahoraLocal, hoy, badgeEstado, badgeGravedad, json, tabla, opciones, puede, PERMISOS, NOMBRES_ROL, nombreRoles
+    aFechaHora, ahoraLocal, hoy, badgeEstado, badgeGravedad, tabla, opciones, puede, PERMISOS, NOMBRES_ROL, nombreRoles
   };
 })();

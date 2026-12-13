@@ -357,9 +357,9 @@ const VistasPacientes = (() => {
   async function pestanaHistorial(uuid, destino) {
     const atenciones = await Api.get(`/api/pacientes/${uuid}/historial-atenciones`);
     destino.innerHTML = tabla([
-      { titulo: 'Fecha', campo: 'fecha' },
-      { titulo: 'Servicio', campo: 'servicio' },
-      { titulo: 'Documento', html: a => `${esc(a.tipoDocumento)}${a.tipoNota ? ` <span class="text-body-secondary">(${esc(a.tipoNota)})</span>` : ''}` },
+      { titulo: 'Fecha', html: a => esc(FormatoDocumento.fecha(a.fecha)) },
+      { titulo: 'Servicio', html: a => esc(FormatoDocumento.modulo(a.servicio)) },
+      { titulo: 'Documento', html: a => `${esc(FormatoDocumento.catalogo(a.tipoDocumento))}${a.tipoNota ? ` <span class="text-body-secondary">(${esc(FormatoDocumento.catalogo(a.tipoNota))})</span>` : ''}` },
       { titulo: 'Diagnóstico principal', html: a => a.diagnosticoPrincipal ? `${vacio(a.diagnosticoPrincipal.codigoCie10)} ${esc(a.diagnosticoPrincipal.descripcion || '')}` : vacio(null) },
       { titulo: 'Médico', html: a => a.medicoNombre ? esc(a.medicoNombre) : `<span class="uuid">${esc(a.medicoPersonalUuid)}</span>` }
     ], atenciones, { vacio: 'Sin atenciones registradas.' });
