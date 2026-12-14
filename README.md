@@ -157,7 +157,7 @@ Para demostrar las dependencias con el sistema real de cada equipo (no simulado)
 | Piso Hospitalario | `-Modulo piso` | http://localhost:4200 | Manda historial clínico de piso (`NOTA_MEDICA`/`EVOLUCION`) o resumen de estancia |
 | Quirófano | `-Modulo quirofano` | http://localhost:5207 (SSO, usuario `qx.cirujano`) | Consulta el resumen clínico (EXP-4) en la verificación preoperatoria; manda incidencias y notas anestésica y postoperatoria |
 | Imagenología | `-Modulo imagenologia` | http://localhost:5027 | Manda el resultado del estudio (EXP-6, `RESULTADO_IMAGENOLOGIA`). Exige HTTPS hacia Expediente: un proxy TLS con certificado propio de la laptop |
-| Trabajo Social | `-Modulo trabajo-social` | http://localhost:4300 (API 5080) | Expediente le consulta derechohabiencia (TS-A, CU-01) y personal (TS-B): la API de Expediente pasa a modo `Http` mientras está arriba |
+| Trabajo Social | `-Modulo trabajo-social` | http://localhost:4300 (API 5080) | Expediente le consulta derechohabiencia (TS-A, CU-01) y personal (TS-B): la API de Expediente pasa a modo `Http` mientras está arriba. Trabajo Social nos consulta la ficha con contacto (EXP-2, `GET /api/Integracion/paciente/{uuid}/expediente`). Su nota social (EXP-6) aún no la envía su código: `dependencias/trabajo-social/enviar-nota.ps1` la manda con su token y la forma del contrato |
 | Farmacia | `-Modulo farmacia` | http://localhost:5209 | Consulta el resumen clínico y los laboratorios (EXP-4, EXP-9) al validar recetas |
 | Consulta Externa | `-Modulo consulta-externa` | http://localhost:5203 | Corre completo, pero sus envíos van a **su** simulador de Expediente: aún firma sus tokens con HS256 propio y Seguridad v1.3 exige RS256 de Seguridad |
 

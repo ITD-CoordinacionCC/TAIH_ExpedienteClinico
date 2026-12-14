@@ -165,13 +165,25 @@ Imagenología exige que la dirección de Expediente sea HTTPS: en la laptop un p
 
 ### Trabajo Social (API http://localhost:5080)
 
-Aquí la dependencia va al revés: **nosotros** le preguntamos a Trabajo Social. Mientras está arriba, el script pone la API de Expediente en modo `Http` (TS-A y TS-B reales); al apagarlo la regresa a `Simulado`.
+Con Trabajo Social hay movimientos en los dos sentidos. **Trabajo Social no da de alta pacientes en Expediente**: el paciente y su `pacienteUuid` son de Expediente; Trabajo Social es dueño de la **derechohabiencia** (y su sistema no tiene forma de crear pacientes, solo trae los de su base de prueba, entre ellos María).
+
+**A. Trabajo Social nos consulta la ficha (CU-32, EXP-2).** En el navegador:
+http://localhost:5080/api/Integracion/paciente/a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d/expediente
+Trabajo Social pide un token a Seguridad, llama a nuestra API y muestra la ficha de María **con su contacto** (teléfono y persona responsable). Qué decir: "el contacto solo se le entrega a Trabajo Social; a los demás módulos les llega en null, y el domicilio no se le da a nadie". En el log: `ObtenerFichaPacienteQuery OK ... (modulo=TS, rol=SERVICIO)`.
+
+**B. Trabajo Social nos manda una nota social (CU-39, EXP-6).**
+`powershell -ExecutionPolicy Bypass -File dependencias/trabajo-social/enviar-nota.ps1` → en Expediente, María → **Documentos**: *Nota de trabajo social* (estudio socioeconómico). Qué decir con honestidad: "el código de Trabajo Social ya tiene el cliente para mandarnos su nota, pero todavía ningún flujo suyo lo llama, y su forma tiene dos diferencias con el contrato (contenido como texto y fecha con hora). Este script manda exactamente lo del contrato con **su** token de servicio, y así se ve cuando llegue". En el log: `RegistrarDocumentoAdjuntoCommand OK ... (modulo=TS, rol=SERVICIO)`.
+
+**C. Trabajo Social registra a un derechohabiente y nosotros le abrimos su expediente (CU-01 y CU-02, TS-A).** Trabajo Social no nos avisa ("el que pide, pregunta"): al abrir el expediente, nuestra API le pregunta. Mientras está arriba, el script pone la API de Expediente en modo `Http` (TS-A y TS-B reales); al apagarlo la regresa a `Simulado`.
 
 | Paso | Dónde | Qué hacer |
 |---|---|---|
-| 1 | Expediente con `exp.registro` | **Abrir expediente** con la CURP `VIGE900101HDGRRS01` → se abre con la derechohabiencia que Trabajo Social tiene registrada (vigente). Si dice que ya existe, es que esa CURP ya se abrió antes: buscarla y mostrar su ficha. |
-| 2 | Igual | CURP `VENC850505MDGRRS02` → **rechazado**: derechohabiencia vencida, no se abre (CU-01 flujo 2a). |
-| 3 | Terminal y Expediente | `docker stop trabajo-social-local-api` (solo su API: "Trabajo Social caído") y abrir con otra CURP válida: la página avisa que Trabajo Social no responde y ofrece **Continuar sin validar (queda pendiente)** (flujo 2b). Después `docker start trabajo-social-local-api`. |
+| 1 | Terminal | `powershell -ExecutionPolicy Bypass -File dependencias/trabajo-social/alta-derechohabiente.ps1` → Trabajo Social registra a **Laura Gómez Ruiz** como derechohabiente vigente y el script muestra su CURP nueva (cambia cada vez). Su sistema no tiene pantalla para esto (en su tabla el paciente "viene de Expediente"), por eso el script lo escribe directo en **su** base. |
+| 2 | Navegador | El enlace que imprime el script (`http://localhost:5080/api/derechohabiencias?curp=…`): así la ve Trabajo Social, vigente. |
+| 3 | Expediente con `exp.registro` | **Abrir expediente**: nombre Laura, apellidos Gómez Ruiz, la CURP del script, nacimiento `1985-03-15`, sexo F → se abre **sin** el aviso "pendiente de validar". En su ficha, el recuadro de derechohabiencia trae la afiliación y la clínica (UMF 05 Durango) que tenía Trabajo Social. |
+| 4 | Navegador | `http://localhost:5080/api/Integracion/paciente/<pacienteUuid de Laura>/expediente`: ahora Trabajo Social ya ve su expediente nuevo (con contacto). |
+| 5 | Terminal y Expediente | `...alta-derechohabiente.ps1 -Vencida -Nombre "Pedro Ruiz Soto" -Sexo M` y abrir con esa CURP → **rechazado**: derechohabiencia vencida, no se abre (CU-01 flujo 2a). |
+| 6 | Terminal y Expediente | `docker stop trabajo-social-local-api` (solo su API: "Trabajo Social caído") y abrir con otra CURP válida: la página avisa que Trabajo Social no responde y ofrece **Continuar sin validar (queda pendiente)** (flujo 2b). Después `docker start trabajo-social-local-api`. |
 
 En el log de Expediente (`docker logs expediente-clinico-api-1 --tail 30`) se ve `GET http://trabajo-social-local-api:5080/api/derechohabiencias` y la respuesta `200`. Al apagar el módulo con `-Detener`, la API de Expediente regresa sola a modo `Simulado`.
 
