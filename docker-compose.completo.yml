@@ -1,0 +1,66 @@
+# Expediente Clínico · API y frontend en contenedores. Se usa junto con docker-compose.yml:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.completo.yml up -d --build
+#
+# La API se compila con la librería de Seguridad (TAIH.Seguridad.SecurityLibrary), que viene en el submódulo
+# externos/TAIH_Seguridad: clone con  git clone --recurse-submodules  o corra  git submodule update --init.
+# No corra a la vez `dotnet run` de la API: ambos usan el puerto 5104.
+
+services:
+  mongo:
+    ports:
+      # La API comparte la red del contenedor de Mongo para ver los nodos como localhost; su puerto se publica aquí.
+      - "5104:5104"
+    # Para que la API alcance a Seguridad (y a Trabajo Social) corriendo en la máquina anfitriona.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  api:
+    build:
+      context: .
+      dockerfile: TAIH_ExpedienteClinico/Dockerfile
+    network_mode: "service:mongo"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      MONGO_CONNECTION_STRING: "mongodb://localhost:27017,localhost:27018,localhost:27019/?replicaSet=rs0"
+      # Seguridad (CLAUDE.md 14.1): solo se descarga su JWKS público; no hay llaves compartidas.
+      Seguridad__Url: "${SEGURIDAD_URL:-http://host.docker.internal:5089}"
+      # Modo de pruebas locales (14.3): solo Development y solo con una llave PÚBLICA de prueba.
+      Autenticacion__ModoPruebas: "${EXP_MODO_PRUEBAS:-false}"
+      Autenticacion__PruebasLocales__LlavePublicaPem: "${EXP_PRUEBAS_LLAVE_PUBLICA:-}"
+      # Token de servicio de Seguridad (client_credentials). Lo entrega Seguridad al registrar la aplicación (contrato v1.3).
+      SEG_CLIENT_SECRET: "${SEG_CLIENT_SECRET:-}"
+      # TS-A y TS-B: Simulado por omisión. scripts/modulo-local.ps1 -Modulo trabajo-social los pone en Http
+      # contra el Trabajo Social real levantado en la misma máquina (dependencias/trabajo-social).
+      Integraciones__Derechohabiencia__Modo: "${EXP_TS_MODO:-Simulado}"
+      Integraciones__Derechohabiencia__BaseUrl: "${EXP_TS_URL:-http://trabajo-social-local-api:5080}"
+      Integraciones__Personal__Modo: "${EXP_TS_MODO:-Simulado}"
+      Integraciones__Personal__BaseUrl: "${EXP_TS_URL:-http://trabajo-social-local-api:5080}"
+    # CU-23: los respaldos sobreviven a reconstruir el contenedor. Contienen datos de pacientes: nunca van al repositorio.
+    volumes:
+      - respaldos:/app/respaldos
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: TAIH_ExpedienteClinico.Web/Dockerfile
+    ports:
+      - "5105:5105"
+    environment:
+      ApiBaseUrl: "http://localhost:5104"
+      # Inicio de sesión con Seguridad (contrato v1.3). Se activa al poner SEG_CLIENT_SECRET en .env; el servidor de la
+      # página llama a la API por la red de Docker ("mongo" comparte red con ella) y guarda los tokens.
+      ApiInterna: "http://mongo:5104"
+      Seguridad__Url: "${SEGURIDAD_URL:-http://host.docker.internal:5089}"
+      Seguridad__UrlNavegador: "${SEGURIDAD_URL:-http://localhost:5089}"
+      SEG_CLIENT_SECRET: "${SEG_CLIENT_SECRET:-}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+volumes:
+  respaldos:

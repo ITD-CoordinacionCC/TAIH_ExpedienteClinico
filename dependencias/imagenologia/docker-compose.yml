@@ -1,0 +1,111 @@
+# Imagenología en esta laptop, desde el submódulo externos/TAIH_Imagenologia (sin modificarlo). Se levanta con
+#   powershell -ExecutionPolicy Bypass -File scripts/modulo-local.ps1 -Modulo imagenologia
+# Igual que su compose.yaml (PostgreSQL, API y página con nginx en http://localhost:5027, acceso de prueba en
+# localhost), con estos cambios:
+#   - PostgreSQL sin puerto publicado;
+#   - la API pide su token de servicio a la Seguridad local (aplicación prueba-img, modulo=IMG);
+#   - su código exige que la dirección de Expediente sea HTTPS y nuestro contrato es HTTP. El servicio
+#     "expediente-tls" atiende https://expediente-tls con un certificado de esta laptop y reenvía a nuestra API
+#     (expediente-mongo:5104). La API de Imagenología confía en ese certificado por SSL_CERT_FILE.
+#     El certificado y su llave los genera el script FUERA del repositorio (IMG_TLS_DIR).
+# Las variables (contraseña de PostgreSQL, secreto de prueba-img, carpeta del certificado) las genera el script en
+# %LOCALAPPDATA%\TAIH_Expediente\imagenologia-local\modulo.env.
+name: imagenologia-local
+
+services:
+  db:
+    image: postgres:17.12-alpine3.25
+    container_name: imagenologia-local-db
+    environment:
+      POSTGRES_DB: hsp_imagenologia
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${IMG_PG_PASSWORD:?Use scripts/modulo-local.ps1 -Modulo imagenologia}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../../externos/TAIH_Imagenologia/db/schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
+      - ../../externos/TAIH_Imagenologia/db/seeds/paciente_expediente_prueba.sql:/docker-entrypoint-initdb.d/010_paciente_prueba.sql:ro
+      - ../../externos/TAIH_Imagenologia/db/seeds/personal_medico_prueba.sql:/docker-entrypoint-initdb.d/020_personal_prueba.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d hsp_imagenologia"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - imagenologia
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ../../externos/TAIH_Imagenologia
+      dockerfile: Dockerfile
+    image: imagenologia-local-api:latest
+    container_name: imagenologia-local-api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__HspImagenologia: Host=db;Port=5432;Database=hsp_imagenologia;Username=postgres;Password=${IMG_PG_PASSWORD}
+      Seguridad__AutenticacionHabilitada: "true"
+      Seguridad__SsoHabilitado: "false"
+      Seguridad__Url: http://host.docker.internal:5089
+      Seguridad__Servicio__ClientId: prueba-img
+      Seguridad__Servicio__ClientSecret: ${IMG_CLIENT_SECRET:?Use scripts/modulo-local.ps1 -Modulo imagenologia}
+      Expediente__BaseUrl: https://expediente-tls
+      SSL_CERT_FILE: /certificados/ca.crt
+      Frontend__Url: http://localhost:5027
+      Api__PublicUrl: http://localhost:5027
+      ForwardedHeaders__KnownProxies__0: 172.30.0.254
+      DataProtection__KeysPath: /app/keys
+    volumes:
+      - dpkeys:/app/keys
+      - ${IMG_TLS_DIR:?Use scripts/modulo-local.ps1 -Modulo imagenologia}/ca.crt:/certificados/ca.crt:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - imagenologia
+    restart: unless-stopped
+
+  nginx:
+    build:
+      context: ../../externos/TAIH_Imagenologia
+      dockerfile: nginx/Dockerfile
+    image: imagenologia-local-web:latest
+    container_name: imagenologia-local-web
+    ports:
+      - "127.0.0.1:5027:80"
+    depends_on:
+      - api
+    networks:
+      imagenologia:
+        ipv4_address: 172.30.0.254
+    restart: unless-stopped
+
+  # HTTPS hacia nuestra API (solo para Imagenología, ver arriba).
+  expediente-tls:
+    image: nginx:1.27-alpine
+    container_name: imagenologia-local-expediente-tls
+    volumes:
+      - ./expediente-tls.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${IMG_TLS_DIR}/expediente-tls.crt:/etc/nginx/tls/expediente-tls.crt:ro
+      - ${IMG_TLS_DIR}/expediente-tls.key:/etc/nginx/tls/expediente-tls.key:ro
+    networks:
+      - imagenologia
+      - expediente
+    restart: unless-stopped
+
+networks:
+  imagenologia:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+  # Red de Expediente (la crea su docker compose): Expediente debe estar levantado antes.
+  expediente:
+    name: expediente-clinico_default
+    external: true
+
+volumes:
+  pgdata:
+  dpkeys:

@@ -1,0 +1,63 @@
+# Urgencias en versión ligera, solo para probar en esta laptop que Urgencias manda documentos a Expediente.
+# Usa el código de Urgencias del submódulo externos/TAIH_Urgencias, sin modificarlo. Se levanta con scripts/modulo-local.ps1 -Modulo urgencias.
+# Diferencias con su docker-compose.yml: 1 nodo de Mongo (replica set rs0 de un nodo, sin puertos publicados
+# para no chocar con los de Expediente) y 1 sola API publicada directo en 5111 (sin nginx ni réplicas 2 y 3).
+# La API se une a la red de Expediente: Expediente debe estar levantado antes.
+# El archivo de variables (con el secreto de la aplicación de prueba de Urgencias en la Seguridad local) lo genera
+# el script fuera del repositorio, en %LOCALAPPDATA%\TAIH_Expediente\urgencias-local\modulo.env.
+name: urgencias-local
+
+services:
+  urgencias-mongo:
+    image: mongo:7
+    container_name: urgencias-local-mongo
+    command: ["--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25"]
+    restart: unless-stopped
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status().ok } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'urgencias-mongo:27017'}]}).ok }"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 10s
+    mem_limit: 400m
+
+  api:
+    build:
+      context: ../../externos/TAIH_Urgencias
+      dockerfile: Dockerfile
+    image: urgencias-local-api:latest
+    container_name: urgencias-local-api
+    restart: unless-stopped
+    env_file:
+      - ${URG_ENV_FILE:?Use scripts/modulo-local.ps1 -Modulo urgencias}
+    environment:
+      ASPNETCORE_URLS: http://+:5111
+      TZ: America/Mexico_City
+      DataProtection__RutaLlaves: /app/llaves
+      MongoDb__ConnectionString: mongodb://urgencias-mongo:27017/?replicaSet=rs0
+      MongoDb__DatabaseName: urgencias_issste
+    ports:
+      - "127.0.0.1:5111:5111"
+    volumes:
+      - llaves:/app/llaves
+    depends_on:
+      urgencias-mongo:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - default
+      - expediente
+    mem_limit: 512m
+
+networks:
+  # Red de Expediente (la crea su docker compose): así Urgencias llega directo a la API en expediente-mongo:5104.
+  expediente:
+    name: expediente-clinico_default
+    external: true
+
+volumes:
+  mongo_data:
+  llaves:

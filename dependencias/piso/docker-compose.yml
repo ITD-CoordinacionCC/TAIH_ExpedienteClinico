@@ -1,0 +1,78 @@
+# Piso Hospitalario en versión ligera, solo para probar en esta laptop que Piso manda documentos a Expediente.
+# Usa el código de Piso del submódulo externos/TAIH_PisoHospitalario, sin modificarlo. Se levanta con
+#   powershell -ExecutionPolicy Bypass -File scripts/modulo-local.ps1 -Modulo piso
+# Diferencias con su docker-compose.yml: SQL Server sin puerto publicado (y con memoria limitada), la API se une a la
+# red de Expediente para llamarlo directo en expediente-mongo:5104, y pide su token de servicio a la Seguridad local.
+# Las variables (contraseña de SQL Server y secreto de la aplicación prueba-hos) las genera el script fuera del
+# repositorio, en %LOCALAPPDATA%\TAIH_Expediente\piso-local\modulo.env.
+name: piso-local
+
+services:
+  piso-db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: piso-local-db
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Express
+      MSSQL_MEMORY_LIMIT_MB: "1024"
+      MSSQL_SA_PASSWORD: ${PISO_SQL_PASSWORD:?Use scripts/modulo-local.ps1 -Modulo piso}
+    volumes:
+      - datos-sql:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q \"SELECT 1\" -b -o /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    restart: unless-stopped
+
+  api:
+    build: ../../externos/TAIH_PisoHospitalario
+    image: piso-local-api:latest
+    container_name: piso-local-api
+    depends_on:
+      piso-db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Principal: "Server=piso-db;Database=hospital_piso;User Id=sa;Password=${PISO_SQL_PASSWORD};TrustServerCertificate=True"
+      ConnectionStrings__Lectura: "Server=piso-db;Database=hospital_piso;User Id=sa;Password=${PISO_SQL_PASSWORD};TrustServerCertificate=True"
+      BaseDatos__Proveedor: SqlServer
+      BaseDatos__CrearAlIniciar: "true"
+      BaseDatos__SembrarDatos: "true"
+      SegundosEspera: "20"
+      # Entrada a Piso: como en su compose de desarrollo, sin token (su pantalla pide nombre, rol y personalUuid).
+      Autenticacion__Habilitada: "false"
+      # Salida de Piso: token de servicio real de la Seguridad local (modulo=HOS).
+      CuentaServicio__Modo: Seguridad
+      CuentaServicio__ClientId: prueba-hos
+      CuentaServicio__ClientSecret: ${PISO_CLIENT_SECRET:?Use scripts/modulo-local.ps1 -Modulo piso}
+      Modulos__Seguridad__UrlBase: http://host.docker.internal:5089
+      Modulos__Seguridad__Modo: Http
+      Modulos__Expediente__UrlBase: http://expediente-mongo:5104
+      Modulos__Expediente__Modo: Http
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - default
+      - expediente
+    restart: unless-stopped
+
+  web:
+    build: ../../externos/TAIH_PisoHospitalario/web
+    image: piso-local-web:latest
+    container_name: piso-local-web
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:4200:80"
+    restart: unless-stopped
+
+networks:
+  # Red de Expediente (la crea su docker compose): Expediente debe estar levantado antes.
+  expediente:
+    name: expediente-clinico_default
+    external: true
+
+volumes:
+  datos-sql:

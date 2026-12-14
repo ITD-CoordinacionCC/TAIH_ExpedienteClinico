@@ -1,41 +1,41 @@
+using Scalar.AspNetCore;
+using TAIH.Seguridad.SecurityLibrary;
+using TAIH_ExpedienteClinico.Api.Comun;
+using TAIH_ExpedienteClinico.Application;
+using TAIH_ExpedienteClinico.Application.Comun.Seguridad;
+using TAIH_ExpedienteClinico.Infrastructure;
+
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
+// Secretos: nunca en el repositorio (User Secrets en desarrollo; MONGO_CONNECTION_STRING y SEG_CLIENT_SECRET en CI/producción).
+ConfiguracionApi.AplicarVariablesDeEntorno(builder.Configuration);
+
+// Librería de Seguridad (14.4): 429, cabeceras de seguridad, CORS y filtro de red. Va antes de la autenticación.
+builder.Services.AddTaihProteccion(builder.Configuration);
+
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<IUsuarioActual, UsuarioActualHttp>();
+builder.Services.AddAplicacion();
+builder.Services.AddInfraestructura(builder.Configuration);
+builder.Services.AddAutenticacionSeguridad(builder.Configuration, builder.Environment);
+builder.Services.AddControllers().ConErroresDelContrato();
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi();
-}
+app.UseErroresDelContrato();
 
-app.UseHttpsRedirection();
+// Contrato: sin redirección a https (no se llama UseHttpsRedirection).
+app.UseTaihProteccion();
+app.UseAuthentication();
+app.UseAuthorization();
 
-var summaries = new[]
-{
-    "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
-};
-
-app.MapGet("/weatherforecast", () =>
-{
-    var forecast =  Enumerable.Range(1, 5).Select(index =>
-        new WeatherForecast
-        (
-            DateOnly.FromDateTime(DateTime.Now.AddDays(index)),
-            Random.Shared.Next(-20, 55),
-            summaries[Random.Shared.Next(summaries.Length)]
-        ))
-        .ToArray();
-    return forecast;
-})
-.WithName("GetWeatherForecast");
+app.MapOpenApi();
+app.MapScalarApiReference("/docs");
+app.MapHealthChecks("/health").AllowAnonymous();
+app.MapControllers().RequireAuthorization();
 
 app.Run();
 
-record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
-{
-    public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
-}
+/// <summary>Punto de entrada visible para las pruebas de integración (WebApplicationFactory).</summary>
+public partial class Program;

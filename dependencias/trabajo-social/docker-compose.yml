@@ -1,0 +1,78 @@
+# Trabajo Social (equipo TS) en la misma máquina que Expediente, con su código real (submódulo
+# externos/TAIH_TrabajoSocial, sin modificar). Se levanta con:
+#
+#   powershell -ExecutionPolicy Bypass -File scripts/modulo-local.ps1 -Modulo trabajo-social
+#
+# Qué se demuestra: Expediente consulta la derechohabiencia (TS-A, CU-01) y el personal (TS-B) en el
+# Trabajo Social REAL en lugar del simulado. El script cambia la API de Expediente a modo Http mientras
+# Trabajo Social está arriba y la regresa a Simulado al detenerlo.
+#
+# Diferencias con su docker-compose (db/replica-setup): un solo SQL Server (sin réplica, para que quepa en
+# la memoria de la laptop; las conexiones Primary y Replica apuntan al mismo), la API entra a la red de
+# Expediente y el frontend usa el puerto 4300 (el 4200 es de Piso). La contraseña de sa se genera y se
+# guarda fuera del repositorio (%LOCALAPPDATA%\TAIH_Expediente\trabajo-social-local\modulo.env).
+name: trabajo-social-local
+
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: trabajo-social-local-db
+    hostname: sqlprimary
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Express
+      MSSQL_SA_PASSWORD: ${TS_SA_PASSWORD:?Falta TS_SA_PASSWORD (lo escribe scripts/modulo-local.ps1)}
+      MSSQL_MEMORY_LIMIT_MB: "1024"
+    volumes:
+      - datos-sql:/var/opt/mssql
+      - ../../externos/TAIH_TrabajoSocial/db:/scripts:ro
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q \"SELECT 1\" -b -o /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  api:
+    build:
+      context: ../../externos/TAIH_TrabajoSocial
+      dockerfile: Dockerfile
+    container_name: trabajo-social-local-api
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:5080
+      ConnectionStrings__Primary: "Server=sqlserver,1433;Database=TAIH_TrabajoSocial;User Id=sa;Password=${TS_SA_PASSWORD};TrustServerCertificate=True;MultipleActiveResultSets=True"
+      ConnectionStrings__Replica: "Server=sqlserver,1433;Database=TAIH_TrabajoSocial;User Id=sa;Password=${TS_SA_PASSWORD};TrustServerCertificate=True;MultipleActiveResultSets=True"
+      # Seguridad local (la misma que usa Expediente): JWKS para validar y client_credentials para llamarnos.
+      Auth__JwksUrl: http://host.docker.internal:5089/.well-known/jwks.json
+      Auth__TokenUrl: http://host.docker.internal:5089/connect/token
+      Auth__ClientId: prueba-ts
+      Auth__ClientSecret: ${TS_CLIENT_SECRET:?Falta TS_CLIENT_SECRET}
+      Externa__ExpedienteUrl: http://expediente-mongo:5104
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:5080:5080"
+    networks:
+      default:
+      expediente:
+
+  frontend:
+    build:
+      context: ../../externos/TAIH_TrabajoSocial/frontend
+      dockerfile: Dockerfile
+    container_name: trabajo-social-local-web
+    depends_on: [api]
+    ports:
+      - "127.0.0.1:4300:80"
+
+volumes:
+  datos-sql:
+
+networks:
+  expediente:
+    name: expediente-clinico_default
+    external: true

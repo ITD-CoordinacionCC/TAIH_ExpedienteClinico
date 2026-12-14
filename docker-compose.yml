@@ -1,0 +1,35 @@
+# Expediente Clínico (EXP) · MongoDB replica set rs0 (3 nodos en un contenedor).
+#
+#   Solo la base (la API y el frontend con `dotnet run`):
+#       docker compose up -d
+#   Todo en contenedores (base + API + frontend; agrega docker-compose.completo.yml):
+#       docker compose -f docker-compose.yml -f docker-compose.completo.yml up -d --build
+#
+# Cadena de conexión desde la máquina anfitriona:
+#   mongodb://localhost:27017,localhost:27018,localhost:27019/?replicaSet=rs0
+name: expediente-clinico
+
+services:
+  mongo:
+    image: mongo:8.0
+    container_name: expediente-mongo
+    entrypoint: ["bash", "/scripts/iniciar-replica.sh"]
+    # Solo desde esta máquina: Mongo no lleva contraseña, no debe quedar visible en la red.
+    ports:
+      - "127.0.0.1:27017:27017"
+      - "127.0.0.1:27018:27018"
+      - "127.0.0.1:27019:27019"
+    volumes:
+      - mongo-datos:/data/rs
+      - ./docker/mongo/iniciar-replica.sh:/scripts/iniciar-replica.sh:ro
+    # Sano cuando el replica set tiene primario (cualquiera de los tres nodos).
+    healthcheck:
+      test: ["CMD", "mongosh", "--port", "27017", "--quiet", "--eval", "quit(db.hello().primary ? 0 : 1)"]
+      interval: 5s
+      timeout: 10s
+      retries: 40
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  mongo-datos:

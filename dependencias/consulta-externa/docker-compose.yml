@@ -1,0 +1,96 @@
+# Consulta Externa en esta laptop, desde el submódulo externos/TAIH_ConsultaExterna (sin modificarlo). Se levanta con
+#   powershell -ExecutionPolicy Bypass -File scripts/modulo-local.ps1 -Modulo consulta-externa
+# Igual que su docker-compose.yml (PostgreSQL, API y página en http://localhost:5203, usuarios propios), con estos
+# cambios: una sola base (sin réplica) y sin puertos de base publicados, y un solo WireMock con TODOS sus simuladores
+# (los de su carpeta simuladores/) en lugar de uno por módulo, para que quepa en la laptop.
+#
+# OJO: Consulta Externa todavía firma sus tokens de servicio con la llave compartida HS256 (contrato anterior) y
+# nuestra API, con Seguridad v1.3, solo acepta RS256 de Seguridad. Si apuntara a nuestra API, cada cierre de consulta
+# fallaría (401) y su código deshace el cierre. Por eso sus envíos a Expediente van a SU simulador hasta que
+# Consulta Externa adopte los tokens de Seguridad; entonces basta cambiar EXPEDIENTE_URL a http://expediente-mongo:5104.
+# Las variables (contraseñas y llave HS256 propia de esta laptop) las genera el script en
+# %LOCALAPPDATA%\TAIH_Expediente\consulta-externa-local\modulo.env.
+name: consulta-externa-local
+
+services:
+  db:
+    image: postgres:18
+    container_name: consulta-externa-local-db
+    environment:
+      POSTGRES_DB: consulta_externa
+      POSTGRES_USER: ce_admin
+      POSTGRES_PASSWORD: ${CE_DB_PASSWORD:?Use scripts/modulo-local.ps1 -Modulo consulta-externa}
+      DB_APP_USUARIO: ce_api
+      DB_APP_CONTRASENA: ${CE_DB_APP_PASSWORD:?Use scripts/modulo-local.ps1 -Modulo consulta-externa}
+      REPLICACION_USUARIO: ce_replica
+      REPLICACION_CONTRASENA: ${CE_REPLICACION_PASSWORD:?Use scripts/modulo-local.ps1 -Modulo consulta-externa}
+      # Usuarios de prueba (formato de su .env.example): la contraseña es la misma de los usuarios exp.* de la
+      # Seguridad local, para no tener otra que recordar.
+      USUARIOS_INICIALES: "ce.recepcion|CE_RECEPCION|Recepción de prueba|${CE_USUARIOS_PASSWORD};ce.medico|CE_MEDICO|Médico de prueba|${CE_USUARIOS_PASSWORD}|1234567|Medicina General;ce.jefe|CE_JEFE_SERVICIO|Jefe de servicio de prueba|${CE_USUARIOS_PASSWORD}"
+      DATOS_DEMO: "true"
+    volumes:
+      - datos-principal:/var/lib/postgresql
+      - ../../externos/TAIH_ConsultaExterna/database:/database:ro
+      - ../../externos/TAIH_ConsultaExterna/database/inicializar.sh:/docker-entrypoint-initdb.d/inicializar.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ../../externos/TAIH_ConsultaExterna
+      dockerfile: ConsultaExterna.Api/Dockerfile
+    image: consulta-externa-local-api:latest
+    container_name: consulta-externa-local-api
+    environment:
+      ConnectionStrings__Escritura: Host=db;Port=5432;Database=consulta_externa;Username=ce_api;Password=${CE_DB_APP_PASSWORD}
+      ConnectionStrings__Lectura: Host=db;Port=5432;Database=consulta_externa;Username=ce_api;Password=${CE_DB_APP_PASSWORD}
+      Jwt__LlaveFirma: ${CE_JWT_LLAVE:?Use scripts/modulo-local.ps1 -Modulo consulta-externa}
+      Modulos__TrabajoSocial__Url: http://simuladores:8080/
+      Modulos__Farmacia__Url: http://simuladores:8080/
+      Modulos__Expediente__Url: http://simuladores:8080/
+      Modulos__Imagenologia__Url: http://simuladores:8080/
+      Modulos__Quirofano__Url: http://simuladores:8080/
+      Modulos__PisoHospitalario__Url: http://simuladores:8080/
+      Modulos__Urgencias__Url: http://simuladores:8080/
+    ports:
+      - "127.0.0.1:5103:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ../../externos/TAIH_ConsultaExterna
+      dockerfile: ConsultaExterna.Web/Dockerfile
+    image: consulta-externa-local-web:latest
+    container_name: consulta-externa-local-web
+    environment:
+      Api__Url: http://api:8080
+    ports:
+      - "127.0.0.1:5203:8080"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  simuladores:
+    image: wiremock/wiremock:3.13.2
+    container_name: consulta-externa-local-simuladores
+    volumes:
+      - ../../externos/TAIH_ConsultaExterna/simuladores/trabajo-social/mappings:/home/wiremock/mappings/trabajo-social:ro
+      - ../../externos/TAIH_ConsultaExterna/simuladores/farmacia/mappings:/home/wiremock/mappings/farmacia:ro
+      - ../../externos/TAIH_ConsultaExterna/simuladores/expediente/mappings:/home/wiremock/mappings/expediente:ro
+      - ../../externos/TAIH_ConsultaExterna/simuladores/imagenologia/mappings:/home/wiremock/mappings/imagenologia:ro
+      - ../../externos/TAIH_ConsultaExterna/simuladores/quirofano/mappings:/home/wiremock/mappings/quirofano:ro
+      - ../../externos/TAIH_ConsultaExterna/simuladores/piso-hospitalario/mappings:/home/wiremock/mappings/piso-hospitalario:ro
+      - ../../externos/TAIH_ConsultaExterna/simuladores/urgencias/mappings:/home/wiremock/mappings/urgencias:ro
+    environment:
+      JAVA_OPTS: -Xmx128m
+    restart: unless-stopped
+
+volumes:
+  datos-principal:
