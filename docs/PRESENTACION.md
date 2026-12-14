@@ -17,8 +17,12 @@ Guía para la revisión: qué decir sobre cada tema y cómo hacer la demostraci�
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts/demo.ps1 -SinPausas -Falla
    ```
-5. Entrar a http://localhost:5105 con `exp.medico` y abrir un paciente, para confirmar que la página responde.
-6. Llevar la laptop **cargada** y con Docker encendido. No hace falta internet ni que los demás equipos estén conectados.
+5. Levantar Urgencias (la primera vez descarga su código y compila; tarda unos minutos):
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts/urgencias-local.ps1
+   ```
+6. Entrar a http://localhost:5105 con `exp.medico` y abrir un paciente, para confirmar que la página responde.
+7. Llevar la laptop **cargada** y con Docker encendido. No hace falta internet ni que los demás equipos estén conectados.
 
 ## 1. Qué hace el módulo (30 segundos)
 
@@ -83,7 +87,24 @@ Va paso a paso; presione Enter para avanzar:
 | 5 | 400, 403 y 401, y el log de MediatR | "Son los behaviors: validación, permisos y registro." |
 | 6 | Se apaga el primario, otro toma su lugar y la API sigue guardando | "Así se tolera la falla de un nodo." |
 
-Después, los casos de uso en la página (sección 6.1).
+Después, Urgencias mandándonos documentos (sección 6.0) y los casos de uso en la página (sección 6.1).
+
+## 6.0 Urgencias nos manda documentos (dependencia real, en la misma laptop)
+
+Urgencias corre aquí mismo desde su propio código (submódulo `externos/TAIH_Urgencias`), en http://localhost:5111. Pide su token de servicio a la Seguridad local y llama a nuestra API: no es una simulación.
+
+| Paso | Dónde | Qué hacer |
+|---|---|---|
+| 1 | Urgencias, botón **Recepción** | **Registrar ingreso** con el UUID de María: `a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d`, motivo de consulta → **Validar y registrar ingreso**. (Urgencias consulta su ficha y resumen en Expediente.) |
+| 2 | **Salir** → botón **Enfermería** | En el tablero, el folio de María → triage → signos vitales y prioridad → **Guardar triage**. |
+| 3 | **Salir** → botón **Médico** | **Valorar** en el folio → **Iniciar valoración** → **Buscar** "dolor" → elegir `R10.4` como principal → **Registrar diagnóstico**. |
+| 4 | Médico | **Notas** → llenar la nota inicial → **Registrar nota inicial**. |
+| 5 | Médico | **Egresar** → alta a domicilio → indicaciones → **Egresar paciente**. Aquí Urgencias nos envía la nota inicial y el reporte de atención. |
+| 6 | Expediente (http://localhost:5105, `exp.medico`) | María → **Documentos**: aparecen arriba la *Nota médica* y el *Reporte de atención de Urgencias* con origen **Urgencias**. En **Resumen y alertas** sale el diagnóstico nuevo. |
+
+Qué decir: "Urgencias es otro sistema con su propia base. Al dar de alta, nos manda los documentos por el contrato (EXP-5) con un token de servicio de Seguridad; nosotros los guardamos completos y firmados. Si Urgencias repite el envío, no se duplica." Para enseñarlo en el log: `docker logs expediente-clinico-api-1 --tail 20` muestra `RegistrarDocumentoClinicoCommand OK ... (modulo=URG, rol=SERVICIO)`.
+
+Si Urgencias dice que María "ya cuenta con un ingreso activo", primero termine ese ingreso (paso 5) o use otro paciente.
 
 ## 6.1 Casos de uso en la página
 

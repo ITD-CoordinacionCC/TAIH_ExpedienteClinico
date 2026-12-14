@@ -2,3 +2,7 @@
 	path = externos/TAIH_Seguridad
 	url = ../TAIH_Seguridad.git
 	branch = features/develop
+[submodule "externos/TAIH_Urgencias"]
+	path = externos/TAIH_Urgencias
+	url = ../TAIH_Urgencias.git
+	branch = develop

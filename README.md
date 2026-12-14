@@ -14,7 +14,7 @@ Especificación OpenAPI: `http://localhost:5104/openapi/v1.json`. Estado: `GET /
 ## Requisitos
 
 - .NET SDK 10
-- La librería de Seguridad viene **dentro de este repositorio** como submódulo (`externos/TAIH_Seguridad`, rama `features/develop`, CLAUDE.md 14.4). Clone con `git clone --recurse-submodules <url>`; si ya lo clonó sin esa opción, corra `git submodule update --init`. No hace falta tener encendido ningún otro módulo: Trabajo Social y los tokens de servicio están en modo `Simulado` y `scripts/iniciar.ps1` levanta una Seguridad local desde el submódulo.
+- La librería de Seguridad viene **dentro de este repositorio** como submódulo (`externos/TAIH_Seguridad`, rama `features/develop`, CLAUDE.md 14.4). Clone con `git clone --recurse-submodules <url>`; si ya lo clonó sin esa opción, corra `git submodule update --init`. El submódulo `externos/TAIH_Urgencias` solo se usa para la demostración con Urgencias real (ver abajo); no hace falta para compilar. No hace falta tener encendido ningún otro módulo: Trabajo Social y los tokens de servicio están en modo `Simulado` y `scripts/iniciar.ps1` levanta una Seguridad local desde el submódulo.
 - Docker Desktop (para el replica set). Sin Docker, ver "Mongo sin Docker" abajo.
 - Opcional, para el reporte de cobertura: `dotnet tool install --global dotnet-reportgenerator-globaltool`
 
@@ -146,6 +146,17 @@ powershell -ExecutionPolicy Bypass -File scripts/seguridad-local.ps1 -Detener   
 ```
 
 Las contraseñas y llaves quedan en `%LOCALAPPDATA%\TAIH_Expediente\seguridad-local`, fuera del repositorio. Cada instalación de Seguridad firma con su propia llave: un token solo sirve si nuestra API y quien la llama usan **la misma** Seguridad (`SEGURIDAD_URL` en `.env`). Al usar una Seguridad en red hay que registrar ahí `http://<host>:5105/signin-oidc` y `http://<host>:5105/signout-callback-oidc`.
+
+## Urgencias real en la misma máquina
+
+Para demostrar con el sistema de otro equipo (no simulado) que nos llegan documentos, `scripts/urgencias-local.ps1` levanta Urgencias desde su código (submódulo `externos/TAIH_Urgencias`, rama `develop`) en versión ligera: 1 nodo de Mongo propio y 1 API en http://localhost:5111 ([dependencias/urgencias/docker-compose.yml](dependencias/urgencias/docker-compose.yml)). Se conecta a nuestra API por la red de Docker de Expediente y pide su token de servicio a la Seguridad local (aplicación `prueba-urg`, `modulo=URG`); los demás módulos que Urgencias usa quedan simulados. Requiere Expediente levantado con `scripts/iniciar.ps1`.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/urgencias-local.ps1             # levantar
+powershell -ExecutionPolicy Bypass -File scripts/urgencias-local.ps1 -Detener    # apagar (conserva datos)
+```
+
+El secreto de `prueba-urg` se escribe en `%LOCALAPPDATA%\TAIH_Expediente\urgencias-local\urgencias.env`, fuera del repositorio. El recorrido (ingreso → triage → valoración → nota inicial → egreso, y los documentos que aparecen en el expediente) está en [docs/PRESENTACION.md](docs/PRESENTACION.md), sección 6.0.
 
 ## Ejemplo con los demás módulos
 

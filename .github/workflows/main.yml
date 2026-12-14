@@ -26,7 +26,7 @@ jobs:
       - name: Checkout del codigo y de la libreria de Seguridad
         uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: true
           token: ${{ secrets.TAIH_SEGURIDAD_TOKEN || github.token }}
 
       - name: Configurar .NET 10
@@ -76,7 +76,7 @@ jobs:
       - name: Checkout del codigo y de la libreria de Seguridad
         uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: true
           token: ${{ secrets.TAIH_SEGURIDAD_TOKEN || github.token }}
 
       - name: Nombre de las imagenes (en minusculas)
