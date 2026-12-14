@@ -1,6 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
 using TAIH_ExpedienteClinico.Application.Comun.Abstracciones;
@@ -67,8 +67,8 @@ public sealed class DerechohabienciaHttp(HttpClient http, ITokenServicioProvider
                 return new ConsultaDerechohabiencia(EstadoDerechohabiencia.NoDisponible, null);
             }
 
-            var cuerpo = await respuesta.Content.ReadFromJsonAsync<RespuestaContrato<List<DerechohabienciaJson>>>(ct);
-            var primera = cuerpo?.Data?.Attributes?.FirstOrDefault();
+            using var cuerpo = await JsonDocument.ParseAsync(await respuesta.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+            var primera = PrimerElemento(cuerpo.RootElement);
             if (primera is null)
             {
                 return new ConsultaDerechohabiencia(EstadoDerechohabiencia.Inexistente, null);
@@ -84,6 +84,29 @@ public sealed class DerechohabienciaHttp(HttpClient http, ITokenServicioProvider
             logger.LogWarning(ex, "No se pudo consultar la derechohabiencia a Trabajo Social (TS-A).");
             return new ConsultaDerechohabiencia(EstadoDerechohabiencia.NoDisponible, null);
         }
+    }
+
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+    /// <summary>
+    /// Primera derechohabiencia de la lista. Acepta la forma del contrato (<c>data.attributes</c> es un arreglo) y la que
+    /// publica Trabajo Social (<c>data</c> es un arreglo de recursos <c>{ type, attributes }</c>, estilo JSON:API).
+    /// </summary>
+    private static DerechohabienciaJson? PrimerElemento(JsonElement raiz)
+    {
+        if (!raiz.TryGetProperty("data", out var data))
+        {
+            return null;
+        }
+
+        JsonElement? elemento = data.ValueKind switch
+        {
+            JsonValueKind.Array when data.GetArrayLength() > 0 && data[0].TryGetProperty("attributes", out var atributos) => atributos,
+            JsonValueKind.Object when data.TryGetProperty("attributes", out var lista)
+                && lista.ValueKind == JsonValueKind.Array && lista.GetArrayLength() > 0 => lista[0],
+            _ => null
+        };
+        return elemento?.Deserialize<DerechohabienciaJson>(Web);
     }
 
     private sealed record DerechohabienciaJson(

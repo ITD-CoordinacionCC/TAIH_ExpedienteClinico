@@ -30,6 +30,12 @@ services:
       Autenticacion__PruebasLocales__LlavePublicaPem: "${EXP_PRUEBAS_LLAVE_PUBLICA:-}"
       # Token de servicio de Seguridad (client_credentials). Lo entrega Seguridad al registrar la aplicación (contrato v1.3).
       SEG_CLIENT_SECRET: "${SEG_CLIENT_SECRET:-}"
+      # TS-A y TS-B: Simulado por omisión. scripts/modulo-local.ps1 -Modulo trabajo-social los pone en Http
+      # contra el Trabajo Social real levantado en la misma máquina (dependencias/trabajo-social).
+      Integraciones__Derechohabiencia__Modo: "${EXP_TS_MODO:-Simulado}"
+      Integraciones__Derechohabiencia__BaseUrl: "${EXP_TS_URL:-http://trabajo-social-local-api:5080}"
+      Integraciones__Personal__Modo: "${EXP_TS_MODO:-Simulado}"
+      Integraciones__Personal__BaseUrl: "${EXP_TS_URL:-http://trabajo-social-local-api:5080}"
     # CU-23: los respaldos sobreviven a reconstruir el contenedor. Contienen datos de pacientes: nunca van al repositorio.
     volumes:
       - respaldos:/app/respaldos

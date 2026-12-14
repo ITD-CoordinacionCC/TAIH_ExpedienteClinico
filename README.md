@@ -149,29 +149,27 @@ Las contraseñas y llaves quedan en `%LOCALAPPDATA%\TAIH_Expediente\seguridad-lo
 
 ## Módulos reales de otros equipos en la misma máquina
 
-Para demostrar con el sistema de otro equipo (no simulado) que nos llegan documentos, `scripts/modulo-local.ps1` levanta un módulo desde su propio código (submódulo en `externos/`, sin modificarlo) en versión ligera. Su API se une a la red de Docker de Expediente para llamarnos en `expediente-mongo:5104` y pide su token de servicio a la Seguridad local con su aplicación de prueba; lo demás que ese módulo consume queda simulado. Requiere Expediente levantado con `scripts/iniciar.ps1`. Por memoria, conviene un módulo a la vez.
+Para demostrar las dependencias con el sistema real de cada equipo (no simulado), `scripts/modulo-local.ps1` levanta un módulo desde su propio código (submódulo en `externos/`, sin modificarlo) en versión ligera: una sola base sin réplica y sus propios simuladores para los módulos que no son Expediente. Su API se une a la red de Docker de Expediente (`expediente-mongo:5104`) y pide su token de servicio a la Seguridad local con su aplicación de prueba. Requiere Expediente levantado con `scripts/iniciar.ps1`. Por memoria corre **un módulo a la vez**: al levantar uno, el script apaga los demás.
 
-| Módulo | Comando | Página | Qué nos manda |
+| Módulo | Comando | Página | Relación con Expediente |
 |---|---|---|---|
-| Urgencias | `-Modulo urgencias` | http://localhost:5111 | Nota inicial (`NOTA_MEDICA`/`CONSULTA`) y reporte de atención, al egresar ([compose](dependencias/urgencias/docker-compose.yml)) |
-| Piso Hospitalario | `-Modulo piso` | http://localhost:4200 | Historial clínico de piso (`NOTA_MEDICA`/`EVOLUCION`) o resumen de estancia ([compose](dependencias/piso/docker-compose.yml)) |
+| Urgencias | `-Modulo urgencias` | http://localhost:5111 | Consulta ficha y resumen; manda nota inicial (`NOTA_MEDICA`/`CONSULTA`) y reporte de atención al egresar |
+| Piso Hospitalario | `-Modulo piso` | http://localhost:4200 | Manda historial clínico de piso (`NOTA_MEDICA`/`EVOLUCION`) o resumen de estancia |
+| Quirófano | `-Modulo quirofano` | http://localhost:5207 (SSO, usuario `qx.cirujano`) | Consulta el resumen clínico (EXP-4) en la verificación preoperatoria; manda incidencias y notas anestésica y postoperatoria |
+| Imagenología | `-Modulo imagenologia` | http://localhost:5027 | Manda el resultado del estudio (EXP-6, `RESULTADO_IMAGENOLOGIA`). Exige HTTPS hacia Expediente: un proxy TLS con certificado propio de la laptop |
+| Trabajo Social | `-Modulo trabajo-social` | http://localhost:4300 (API 5080) | Expediente le consulta derechohabiencia (TS-A, CU-01) y personal (TS-B): la API de Expediente pasa a modo `Http` mientras está arriba |
+| Farmacia | `-Modulo farmacia` | http://localhost:5209 | Consulta el resumen clínico y los laboratorios (EXP-4, EXP-9) al validar recetas |
+| Consulta Externa | `-Modulo consulta-externa` | http://localhost:5203 | Corre completo, pero sus envíos van a **su** simulador de Expediente: aún firma sus tokens con HS256 propio y Seguridad v1.3 exige RS256 de Seguridad |
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/modulo-local.ps1 -Modulo urgencias            # levantar
-powershell -ExecutionPolicy Bypass -File scripts/modulo-local.ps1 -Modulo urgencias -Detener   # apagar (conserva datos)
+powershell -ExecutionPolicy Bypass -File scripts/modulo-local.ps1 -Modulo quirofano            # levantar (apaga los demás)
+powershell -ExecutionPolicy Bypass -File scripts/modulo-local.ps1 -Modulo quirofano -Detener   # apagar (conserva datos)
+powershell -ExecutionPolicy Bypass -File scripts/modulo-local.ps1 -DetenerTodos                 # apagar todos
 ```
 
-Secretos y contraseñas se generan en `%LOCALAPPDATA%\TAIH_Expediente\<modulo>-local\modulo.env`, fuera del repositorio. Los recorridos para mostrarlo están en [docs/PRESENTACION.md](docs/PRESENTACION.md), sección 6.0.
+Para que Quirófano e Imagenología tengan trabajo de María, `dependencias/quirofano/enviar-solicitud.ps1` y `dependencias/imagenologia/enviar-solicitud.ps1` les mandan una solicitud como lo haría Urgencias (token de servicio de la Seguridad local).
 
-Los demás módulos relacionados no se pueden conectar hoy a nuestra API sin cambiar su código (revisado el 14 de diciembre en sus ramas principales):
-
-| Módulo | Por qué no |
-|---|---|
-| Consulta Externa | Firma sus propios tokens con la llave compartida HS256 (contrato anterior); Seguridad v1.3 exige RS256 emitido por Seguridad. |
-| Imagenología | Exige que la dirección de Expediente sea HTTPS; el contrato pide HTTP sin redirección. |
-| Quirófano | Su página solo entra por SSO con una sola URL de Seguridad para el navegador y los contenedores, que en una sola laptop no coinciden. |
-| Trabajo Social | Pendiente: su base de SQL Server se prepara con varios scripts a mano (alta de la paciente de prueba, procedimientos de lectura). Mientras tanto, TS-A y TS-B siguen en modo `Simulado`. |
-| Farmacia y Almacén | No nos mandan documentos: solo consultan (EXP-4 y EXP-10). Se demuestra con `scripts/ejemplo-modulos.ps1`. |
+Secretos, contraseñas y certificados se generan en `%LOCALAPPDATA%\TAIH_Expediente\<modulo>-local\`, fuera del repositorio. Los recorridos para mostrarlo están en [docs/PRESENTACION.md](docs/PRESENTACION.md), sección 6.0. Almacén no se incluye: su código no llama a Expediente (solo lo menciona una prueba).
 
 ## Ejemplo con los demás módulos
 

@@ -157,23 +157,38 @@ Verificar (Llamar POST "/api/usuarios" @{
     roles = @(@{ modulo = "CE"; codigo = "MEDICO" })
 } $cabeceras) "el usuario ce.medico"
 
-function Registrar-Aplicacion([string]$clientId, [string]$modulo, [bool]$sso) {
+# $pagina: dirección de la página que entra por SSO (vacía = solo token de servicio).
+function Registrar-Aplicacion([string]$clientId, [string]$modulo, [string]$pagina = "", [string]$nombre = "") {
+    $sso = [bool]$pagina
+    if (-not $nombre) { $nombre = "Pruebas $modulo" }
     $app = @{
-        clientId = $clientId; nombre = $(if ($sso) { "Expediente Clínico" } else { "Pruebas $modulo" }); modulo = $modulo; tipo = "CONFIDENCIAL"
+        clientId = $clientId; nombre = $nombre; modulo = $modulo; tipo = "CONFIDENCIAL"
         permiteClientCredentials = $true; permiteAuthorizationCode = $sso; urisRetorno = @(); urisCierreSesion = @(); urlInicio = $null
     }
     if ($sso) {
-        $app.urisRetorno = @("http://localhost:5105/signin-oidc")
-        $app.urisCierreSesion = @("http://localhost:5105/signout-callback-oidc")
-        $app.urlInicio = "http://localhost:5105/"
+        $app.urisRetorno = @("$pagina/signin-oidc")
+        $app.urisCierreSesion = @("$pagina/signout-callback-oidc")
+        $app.urlInicio = "$pagina/"
     }
     $r = Llamar POST "/api/aplicaciones" $app $cabeceras
     if ($r.Estado -eq 409 -and -not $datos.aplicaciones[$clientId]) { $r = Llamar POST "/api/aplicaciones/$clientId/secreto" $null $cabeceras }
     Verificar $r "la aplicación $clientId"
     if ($r.Cuerpo.data.clientSecret) { $datos.aplicaciones[$clientId] = $r.Cuerpo.data.clientSecret; Guardar-Datos }
 }
-Registrar-Aplicacion "expediente" "EXP" $true
-foreach ($m in "CE", "URG", "HOS", "QX", "IMG", "FAR", "TS") { Registrar-Aplicacion "prueba-$($m.ToLowerInvariant())" $m $false }
+Registrar-Aplicacion "expediente" "EXP" "http://localhost:5105" "Expediente Clínico"
+foreach ($m in "CE", "URG", "HOS", "QX", "IMG", "FAR", "TS") { Registrar-Aplicacion "prueba-$($m.ToLowerInvariant())" $m }
+
+# Módulos de otros equipos que se levantan en esta laptop con scripts/modulo-local.ps1 y cuya página entra por SSO.
+# Quirófano: su aplicación qx-web (SSO en http://localhost:5207) y un usuario con todos sus roles.
+$rolesQuirofano = [ordered]@{ JEFE = "Jefe de quirófano"; CIRUJANO = "Cirujano"; ANESTESIOLOGO = "Anestesiólogo"; ENFERMERIA = "Enfermería quirúrgica" }
+foreach ($rol in $rolesQuirofano.Keys) {
+    Verificar (Llamar POST "/api/roles" @{ modulo = "QX"; codigo = $rol; nombre = $rolesQuirofano[$rol] } $cabeceras) "el rol QX_$rol"
+}
+Verificar (Llamar POST "/api/usuarios" @{
+    personalUuid = "d1e2f3a4-b5c6-4d7e-8f9a-0b1c2d3e4f5a"; nombreUsuario = "qx.cirujano"; password = $datos.usuarios
+    roles = @($rolesQuirofano.Keys | ForEach-Object { @{ modulo = "QX"; codigo = $_ } })
+} $cabeceras) "el usuario qx.cirujano"
+Registrar-Aplicacion "qx-web" "QX" "http://localhost:5207" "Quirófano (laptop)"
 
 Write-Host "4/4 Secreto de Expediente en .env..."
 $archivoEnv = Join-Path $raiz ".env"
@@ -184,6 +199,7 @@ $lineas = @([IO.File]::ReadAllLines($archivoEnv) | Where-Object { $_ -notmatch "
 Write-Host ""
 Write-Host "Listo. Seguridad está en $url" -ForegroundColor Green
 Write-Host "Usuarios: exp.registro, exp.medico, exp.enfermeria, exp.responsable, exp.admin (y ce.medico, que NO debe poder entrar)"
+Write-Host "Para Quirófano en la laptop (scripts/modulo-local.ps1 -Modulo quirofano): qx.cirujano"
 Write-Host "La contraseña de todos está en $archivoDatos, en el campo `"usuarios`"."
 Write-Host "Ahora aplique el cambio: docker compose -f docker-compose.yml -f docker-compose.completo.yml up -d"
 Write-Host "y abra http://localhost:5105"

@@ -67,6 +67,24 @@ public sealed class IntegracionesTests
         Assert.Equal("/api/derechohabiencias", servidor.Ultima.RequestUri!.AbsolutePath);
     }
 
+    [Theory]
+    // Forma que publica la API real de Trabajo Social: data es un arreglo de recursos { type, attributes }.
+    [InlineData("""{"data":[{"type":"derechohabiencia","attributes":{"numeroAfiliacion":"22222222222","curp":"VENC850505MDGRRS02","tipo":"BENEFICIARIO","vigente":false,"vigenteHasta":"2024-01-01","clinicaAdscripcion":"Clinica Norte"}}]}""", EstadoDerechohabiencia.Vencida)]
+    [InlineData("""{"data":[{"type":"derechohabiencia","attributes":{"numeroAfiliacion":"11111111111","curp":"VIGE900101HDGRRS01","tipo":"TITULAR","vigente":true,"vigenteHasta":"2027-12-31","clinicaAdscripcion":"UMF 01"}}]}""", EstadoDerechohabiencia.Vigente)]
+    [InlineData("""{"data":[]}""", EstadoDerechohabiencia.Inexistente)]
+    public async Task TS_A_http_acepta_la_lista_de_recursos_de_Trabajo_Social(string json, EstadoDerechohabiencia esperado)
+    {
+        var (cliente, _) = TsA(_ => Json(json));
+
+        var consulta = await cliente.ConsultarAsync("VIGE900101HDGRRS01", null, CancellationToken.None);
+
+        Assert.Equal(esperado, consulta.Estado);
+        if (esperado != EstadoDerechohabiencia.Inexistente)
+        {
+            Assert.False(string.IsNullOrEmpty(consulta.Datos!.NumeroAfiliacion));
+        }
+    }
+
     [Fact]
     public async Task TS_A_http_vencida_inexistente_y_caidas()
     {

@@ -10,3 +10,23 @@
 	path = externos/TAIH_PisoHospitalario
 	url = ../TAIH_PisoHospitalario.git
 	branch = develop
+[submodule "externos/TAIH_ConsultaExterna"]
+	path = externos/TAIH_ConsultaExterna
+	url = ../TAIH_ConsultaExterna.git
+	branch = main
+[submodule "externos/TAIH_Quirofano"]
+	path = externos/TAIH_Quirofano
+	url = ../TAIH_Quirofano.git
+	branch = develop
+[submodule "externos/TAIH_Imagenologia"]
+	path = externos/TAIH_Imagenologia
+	url = ../TAIH_Imagenologia.git
+	branch = develop
+[submodule "externos/TAIH_TrabajoSocial"]
+	path = externos/TAIH_TrabajoSocial
+	url = ../TAIH_TrabajoSocial.git
+	branch = develop
+[submodule "externos/TAIH_Farmacias"]
+	path = externos/TAIH_Farmacias
+	url = ../TAIH_Farmacias.git
+	branch = develop

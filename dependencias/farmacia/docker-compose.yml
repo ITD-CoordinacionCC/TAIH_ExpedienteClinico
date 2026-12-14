@@ -1,0 +1,87 @@
+# Farmacia en esta laptop, desde el submódulo externos/TAIH_Farmacias (sin modificarlo). Se levanta con
+#   powershell -ExecutionPolicy Bypass -File scripts/modulo-local.ps1 -Modulo farmacia
+# Igual que su docker-compose.yml (PostgreSQL, API en 5109 y página en 5209), con estos cambios:
+#   - PostgreSQL sin puerto publicado (no choca con nada de la laptop);
+#   - la API se une a la red de Expediente y consulta nuestra API real (EXP-4) en expediente-mongo:5104,
+#     con token de servicio de la Seguridad local (aplicación prueba-far, modulo=FAR).
+# Las variables (contraseña de PostgreSQL y secreto de prueba-far) las genera el script fuera del repositorio,
+# en %LOCALAPPDATA%\TAIH_Expediente\farmacia-local\modulo.env.
+name: farmacia-local
+
+services:
+  farmacia-db:
+    image: postgres:18
+    container_name: farmacia-local-db
+    environment:
+      POSTGRES_DB: hospital_farmacia
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${FAR_PG_PASSWORD:?Use scripts/modulo-local.ps1 -Modulo farmacia}
+    volumes:
+      - datos-postgres:/var/lib/postgresql
+      - ../../externos/TAIH_Farmacias/Hospitalin.sql:/docker-entrypoint-initdb.d/01-hospitalin.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d hospital_farmacia"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ../../externos/TAIH_Farmacias
+      dockerfile: src/Farmacia.Dispensacion.Api/Dockerfile
+    image: farmacia-local-api:latest
+    container_name: farmacia-local-api
+    depends_on:
+      farmacia-db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      UseInMemoryDatabase: "false"
+      ConnectionStrings__WriteDatabase: Host=farmacia-db;Port=5432;Database=hospital_farmacia;Username=postgres;Password=${FAR_PG_PASSWORD}
+      ConnectionStrings__ReadDatabase: Host=farmacia-db;Port=5432;Database=hospital_farmacia;Username=postgres;Password=${FAR_PG_PASSWORD}
+      SembrarDatosDemo: "true"
+      Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command: Warning
+      Modulos__Seguridad__UrlBase: http://host.docker.internal:5089
+      Modulos__Seguridad__Modo: Http
+      CuentaServicio__ClientId: prueba-far
+      CuentaServicio__ClientSecret: ${FAR_CLIENT_SECRET:?Use scripts/modulo-local.ps1 -Modulo farmacia}
+      Modulos__Expediente__UrlBase: http://expediente-mongo:5104
+      Modulos__Expediente__Modo: Http
+    ports:
+      - "127.0.0.1:5109:5109"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - default
+      - expediente
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ../../externos/TAIH_Farmacias
+      dockerfile: src/Farmacia.Web/Dockerfile
+    image: farmacia-local-web:latest
+    container_name: farmacia-local-web
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Api__UrlBase: http://farmacia-local-api:5109
+      # Api__ClientSecret: lo toma de su propio appsettings.Development.json (valor de desarrollo de su repositorio).
+    volumes:
+      - llaves-web:/home/app/.aspnet/DataProtection-Keys
+    ports:
+      - "127.0.0.1:5209:5209"
+    restart: unless-stopped
+
+networks:
+  # Red de Expediente (la crea su docker compose): Expediente debe estar levantado antes.
+  expediente:
+    name: expediente-clinico_default
+    external: true
+
+volumes:
+  datos-postgres:
+  llaves-web:

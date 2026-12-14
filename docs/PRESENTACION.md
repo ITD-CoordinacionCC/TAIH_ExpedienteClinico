@@ -17,11 +17,15 @@ Guía para la revisión: qué decir sobre cada tema y cómo hacer la demostraci�
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts/demo.ps1 -SinPausas -Falla
    ```
-5. Compilar una vez los módulos de los otros equipos (la primera vez descargan su código y tardan varios minutos cada uno). Por memoria, deje prendido solo el que vaya a mostrar:
+5. Compilar una vez cada módulo de los otros equipos (la primera vez descarga y compila su código: de 3 a 10 minutos cada uno). El script apaga el anterior al levantar el siguiente, así que solo queda prendido el último:
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts/modulo-local.ps1 -Modulo urgencias
-   powershell -ExecutionPolicy Bypass -File scripts/modulo-local.ps1 -Modulo urgencias -Detener
    powershell -ExecutionPolicy Bypass -File scripts/modulo-local.ps1 -Modulo piso
+   powershell -ExecutionPolicy Bypass -File scripts/modulo-local.ps1 -Modulo quirofano
+   powershell -ExecutionPolicy Bypass -File scripts/modulo-local.ps1 -Modulo imagenologia
+   powershell -ExecutionPolicy Bypass -File scripts/modulo-local.ps1 -Modulo trabajo-social
+   powershell -ExecutionPolicy Bypass -File scripts/modulo-local.ps1 -Modulo farmacia
+   powershell -ExecutionPolicy Bypass -File scripts/modulo-local.ps1 -Modulo consulta-externa
    ```
 6. Entrar a http://localhost:5105 con `exp.medico` y abrir un paciente, para confirmar que la página responde.
 7. Llevar la laptop **cargada** y con Docker encendido. No hace falta internet ni que los demás equipos estén conectados.
@@ -93,7 +97,17 @@ Después, Urgencias y Piso mandándonos documentos (sección 6.0) y los casos de
 
 ## 6.0 Otros módulos nos mandan documentos (dependencias reales, en la misma laptop)
 
-Urgencias y Piso corren aquí mismo desde su propio código (submódulos en `externos/`). Cada uno pide su token de servicio a la Seguridad local y llama a nuestra API: no es una simulación. Para cambiar de uno a otro: `scripts/modulo-local.ps1 -Modulo <nombre> -Detener` y después levantar el otro.
+Todos los módulos con los que nos relacionamos corren aquí mismo desde su propio código (submódulos en `externos/`, sin modificar). Cada uno pide su token de servicio a la Seguridad local y llama a nuestra API: no es una simulación. Para cambiar de uno a otro basta levantar el otro (`scripts/modulo-local.ps1 -Modulo <nombre>`): el script apaga el anterior porque la memoria de Docker no alcanza para todos juntos.
+
+| Módulo | Página | Qué se demuestra |
+|---|---|---|
+| Urgencias | http://localhost:5111 | Nos manda nota inicial y reporte de atención (EXP-5) |
+| Piso Hospitalario | http://localhost:4200 | Nos manda el historial clínico de piso (EXP-5) |
+| Quirófano | http://localhost:5207 | Lee nuestro resumen clínico (EXP-4) y nos manda incidencias y notas quirúrgicas (EXP-5) |
+| Imagenología | http://localhost:5027 | Nos manda el resultado del estudio (EXP-6) |
+| Trabajo Social | http://localhost:4300 | Nosotros le consultamos la derechohabiencia (TS-A) al abrir un expediente |
+| Farmacia | http://localhost:5209 | Lee nuestro resumen clínico y laboratorios (EXP-4, EXP-9) |
+| Consulta Externa | http://localhost:5203 | Corre completo; sus envíos van a su simulador (todavía firma tokens HS256 propios) |
 
 ### Urgencias (http://localhost:5111)
 
@@ -123,7 +137,53 @@ Si Urgencias dice que María "ya cuenta con un ingreso activo", primero termine 
 
 En el log: `RegistrarDocumentoClinicoCommand OK ... (modulo=HOS, rol=SERVICIO)`. Si Piso muestra un folio de Expediente que no es nuevo, es porque su base local empezó sus folios desde 000001 y ese folio ya lo había mandado antes: nuestra API lo trata como repetido (idempotencia) y devuelve el mismo documento. Basta con volver a enviar. Si al registrar la solicitud dice que el paciente "ya ocupa una cama en piso", primero dé de alta esa estancia (**Pacientes** → María → **Estancia y egreso** → **Registrar alta**).
 
-Consulta Externa, Imagenología y Quirófano no se pueden conectar hoy sin cambiar su código; la razón de cada uno está en el README ("Módulos reales de otros equipos").
+### Quirófano (http://localhost:5207)
+
+| Paso | Dónde | Qué hacer |
+|---|---|---|
+| 1 | Terminal | `powershell -ExecutionPolicy Bypass -File dependencias/quirofano/enviar-solicitud.ps1` (Urgencias le pide una apendicectomía para María). |
+| 2 | Quirófano | Entra por el inicio de sesión de Seguridad (SSO): usuario `qx.cirujano`, la contraseña de prueba de la Seguridad local (la misma de `exp.medico`). |
+| 3 | **Solicitudes** | La solicitud de María → **Programar** en `SALA-01` con una fecha futura. |
+| 4 | Cirugía → **Verificación preoperatoria** | Aparecen el grupo sanguíneo `O POSITIVO` y la alergia **Penicilina (GRAVE)**: Quirófano los leyó de nuestro resumen clínico (EXP-4). |
+| 5 | Cirugía → **Equipo** | Asignar a `qx.cirujano` (personalUuid `d1e2f3a4-b5c6-4d7e-8f9a-0b1c2d3e4f5a`) como CIRUJANO. |
+| 6 | Cirugía → **Incidencias** | Registrar una incidencia (por ejemplo CUASIFALLA) con hora ya pasada. Quirófano muestra el folio `EXP-…` que le dimos. |
+| 7 | Expediente | María → **Documentos**: *Incidencia quirúrgica* con origen **Quirófano**. |
+
+En el log: `ObtenerResumenClinicoQuery OK ... (modulo=QX, rol=SERVICIO)` y `RegistrarDocumentoClinicoCommand OK ... (modulo=QX, rol=SERVICIO)`.
+
+### Imagenología (http://localhost:5027)
+
+| Paso | Dónde | Qué hacer |
+|---|---|---|
+| 1 | Terminal | `powershell -ExecutionPolicy Bypass -File dependencias/imagenologia/enviar-solicitud.ps1` (Urgencias le pide una radiografía para María). |
+| 2 | Imagenología | Entrada de prueba (no la de Seguridad): un nombre y el rol **Personal de Imagenología** → **Entrar**. |
+| 3 | Solicitud de María | **Programar estudio** (equipo `RX-LAPTOP-01`) → **Atención al paciente** (marcar las casillas) → **Registrar realización** (Study Instance UID, por ejemplo `1.2.826.0.1.3680043.8.498.1`) → **Firmar informe** (hallazgos e impresión). Queda `INFORMADA`. |
+| 4 | Misma solicitud | **Enviar resultado a Expediente**. |
+| 5 | Expediente | María → **Documentos**: *Resultado de imagenología* con el informe completo. |
+
+Imagenología exige que la dirección de Expediente sea HTTPS: en la laptop un proxy (`expediente-tls`) con un certificado propio de esta máquina recibe su envío y lo pasa a nuestra API. En el log: `RegistrarDocumentoAdjuntoCommand OK ... (modulo=IMG, rol=SERVICIO)`.
+
+### Trabajo Social (API http://localhost:5080)
+
+Aquí la dependencia va al revés: **nosotros** le preguntamos a Trabajo Social. Mientras está arriba, el script pone la API de Expediente en modo `Http` (TS-A y TS-B reales); al apagarlo la regresa a `Simulado`.
+
+| Paso | Dónde | Qué hacer |
+|---|---|---|
+| 1 | Expediente con `exp.registro` | **Abrir expediente** con la CURP `VIGE900101HDGRRS01` → se abre con la derechohabiencia que Trabajo Social tiene registrada (vigente). Si dice que ya existe, es que esa CURP ya se abrió antes: buscarla y mostrar su ficha. |
+| 2 | Igual | CURP `VENC850505MDGRRS02` → **rechazado**: derechohabiencia vencida, no se abre (CU-01 flujo 2a). |
+| 3 | Terminal y Expediente | `docker stop trabajo-social-local-api` (solo su API: "Trabajo Social caído") y abrir con otra CURP válida: la página avisa que Trabajo Social no responde y ofrece **Continuar sin validar (queda pendiente)** (flujo 2b). Después `docker start trabajo-social-local-api`. |
+
+En el log de Expediente (`docker logs expediente-clinico-api-1 --tail 30`) se ve `GET http://trabajo-social-local-api:5080/api/derechohabiencias` y la respuesta `200`. Al apagar el módulo con `-Detener`, la API de Expediente regresa sola a modo `Simulado`.
+
+Dificultad encontrada al conectarlo: Trabajo Social responde la lista como `data: [ { type, attributes } ]` (JSON:API) y el contrato dice `data: { attributes: [ ... ] }`. Nuestro cliente ahora acepta las dos formas (con prueba unitaria) y hay que avisarle a Trabajo Social.
+
+### Farmacia (http://localhost:5209)
+
+Entrar con `farmaceutico` (contraseña de prueba de su README: `Farmacia2026!`). Farmacia corre con su base y está configurada para consultarnos con su token de servicio (aplicación `prueba-far`): en **Validación clínica → Ajuste posológico**, al evaluar una receta pide a Expediente los laboratorios de la paciente (EXP-9). Para eso necesita un folio de receta `FAR-REC-…`, que le llega de Consulta Externa o Urgencias; si no hay receta, basta mostrar que el sistema corre y en qué pantalla nos consulta. En el log: `modulo=FAR, rol=SERVICIO`.
+
+### Consulta Externa (http://localhost:5203)
+
+Entrar con `ce.medico` (contraseña de prueba de la Seguridad local). Corre completo con su base, pero sus envíos van a su propio simulador de Expediente: todavía firma sus tokens con una llave HS256 propia y nuestra API, por Seguridad v1.3, solo acepta RS256 emitido por Seguridad. Qué decir: "la integración está lista de nuestro lado; falta que Consulta Externa adopte los tokens de Seguridad".
 
 ## 6.1 Casos de uso en la página
 

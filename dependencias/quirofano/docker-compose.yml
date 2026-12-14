@@ -1,0 +1,126 @@
+# Quirófano en esta laptop, desde el submódulo externos/TAIH_Quirofano (sin modificarlo). Se levanta con
+#   powershell -ExecutionPolicy Bypass -File scripts/modulo-local.ps1 -Modulo quirofano
+# (el script hace antes el "dotnet publish" de la API y de la página, como pide su docker-compose.yml).
+# Cambios respecto a su compose:
+#   - una sola base PostgreSQL (sin réplica) y sin puerto publicado; la API lee y escribe en ella;
+#   - la API se une a la red de Expediente y nos manda sus notas (EXP-5) en expediente-mongo:5104, con token de
+#     servicio de la Seguridad local (aplicación qx-web, modulo=QX);
+#   - la página entra por el SSO de la Seguridad local. Su configuración usa UNA sola dirección de Seguridad para el
+#     navegador y para el contenedor: el servicio "enlace" escucha http://localhost:5089 dentro del contenedor de la
+#     página y lo reenvía a la Seguridad de la laptop, así http://localhost:5089 sirve en los dos lados.
+# Las variables (contraseñas de PostgreSQL y secreto de qx-web) las genera el script fuera del repositorio,
+# en %LOCALAPPDATA%\TAIH_Expediente\quirofano-local\modulo.env.
+name: quirofano-local
+
+services:
+  quirofano-db:
+    image: postgres:18
+    container_name: quirofano-local-db
+    command: ["postgres", "-c", "wal_keep_size=64MB"]
+    environment:
+      POSTGRES_USER: quirofano_admin
+      POSTGRES_PASSWORD: ${QX_DB_PASSWORD:?Use scripts/modulo-local.ps1 -Modulo quirofano}
+      POSTGRES_DB: quirofano
+      REPLICACION_USUARIO: quirofano_replica
+      REPLICACION_PASSWORD: ${QX_REPLICACION_PASSWORD:?Use scripts/modulo-local.ps1 -Modulo quirofano}
+      API_DB_USUARIO: quirofano_api
+      API_DB_PASSWORD: ${QX_DB_API_PASSWORD:?Use scripts/modulo-local.ps1 -Modulo quirofano}
+    volumes:
+      - ../../externos/TAIH_Quirofano/database:/qx-database:ro
+      - ../../externos/TAIH_Quirofano/database/replicacion/inicializar-principal.sh:/docker-entrypoint-initdb.d/inicializar-principal.sh:ro
+      - datos-db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U quirofano_admin -d quirofano"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ../../externos/TAIH_Quirofano
+      dockerfile: Quirofano.Api/Dockerfile
+    image: quirofano-local-api:latest
+    container_name: quirofano-local-api
+    environment:
+      ConnectionStrings__Escritura: Host=quirofano-db;Port=5432;Database=quirofano;Username=quirofano_api;Password=${QX_DB_API_PASSWORD}
+      ConnectionStrings__Lectura: Host=quirofano-db;Port=5432;Database=quirofano;Username=quirofano_api;Password=${QX_DB_API_PASSWORD}
+      Seguridad__Url: http://host.docker.internal:5089
+      Seguridad__ClientId: qx-web
+      Seguridad__ClientSecret: ${QX_CLIENT_SECRET:?Use scripts/modulo-local.ps1 -Modulo quirofano}
+      Seguridad__RequiereHttps: "false"
+      Modulos__Expediente__Url: http://expediente-mongo:5104
+      # Los demás módulos que llama Quirófano: sus propios simuladores (un solo WireMock, ver "simuladores").
+      Modulos__TrabajoSocial__Url: http://simuladores:8080
+      Modulos__BancoSangre__Url: http://simuladores:8080
+      Modulos__Farmacia__Url: http://simuladores:8080
+      Modulos__Almacen__Url: http://simuladores:8080
+      Modulos__Piso__Url: http://simuladores:8080
+      Modulos__Imagenologia__Url: http://simuladores:8080
+    ports:
+      - "127.0.0.1:5107:8080"
+    depends_on:
+      quirofano-db:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - default
+      - expediente
+    restart: unless-stopped
+
+  # Sus simuladores de WireMock (carpeta simuladores/ de su repositorio) en un solo contenedor, menos el de Expediente:
+  # Expediente es el real.
+  simuladores:
+    image: wiremock/wiremock:3.13.2
+    container_name: quirofano-local-simuladores
+    environment:
+      JAVA_OPTS: -Xmx128m
+    volumes:
+      - ../../externos/TAIH_Quirofano/simuladores/trabajo-social/mappings:/home/wiremock/mappings/trabajo-social:ro
+      - ../../externos/TAIH_Quirofano/simuladores/banco-sangre/mappings:/home/wiremock/mappings/banco-sangre:ro
+      - ../../externos/TAIH_Quirofano/simuladores/farmacia/mappings:/home/wiremock/mappings/farmacia:ro
+      - ../../externos/TAIH_Quirofano/simuladores/almacen/mappings:/home/wiremock/mappings/almacen:ro
+      - ../../externos/TAIH_Quirofano/simuladores/piso/mappings:/home/wiremock/mappings/piso:ro
+      - ../../externos/TAIH_Quirofano/simuladores/imagenologia/mappings:/home/wiremock/mappings/imagenologia:ro
+    restart: unless-stopped
+
+  # Reenvía http://localhost:5089 (dentro de la página) a la Seguridad de la laptop. También publica la página.
+  enlace:
+    image: alpine/socat:1.8.0.1
+    container_name: quirofano-local-enlace
+    command: ["TCP-LISTEN:5089,fork,reuseaddr,bind=127.0.0.1", "TCP:host.docker.internal:5089"]
+    ports:
+      - "127.0.0.1:5207:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ../../externos/TAIH_Quirofano
+      dockerfile: Quirofano.Web/Dockerfile
+    image: quirofano-local-web:latest
+    container_name: quirofano-local-web
+    network_mode: service:enlace
+    environment:
+      Api__Url: http://quirofano-local-api:8080/
+      Seguridad__Url: http://localhost:5089
+      Seguridad__ClientId: qx-web
+      Seguridad__ClientSecret: ${QX_CLIENT_SECRET}
+      Seguridad__RequiereHttps: "false"
+      Sesion__CookieSoloHttps: "false"
+    depends_on:
+      - enlace
+      - api
+    restart: unless-stopped
+
+networks:
+  # Red de Expediente (la crea su docker compose): Expediente debe estar levantado antes.
+  expediente:
+    name: expediente-clinico_default
+    external: true
+
+volumes:
+  datos-db:
