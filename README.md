@@ -14,7 +14,7 @@ Especificación OpenAPI: `http://localhost:5104/openapi/v1.json`. Estado: `GET /
 ## Requisitos
 
 - .NET SDK 10
-- La librería de Seguridad viene **dentro de este repositorio** como submódulo (`externos/TAIH_Seguridad`, rama `features/develop`, CLAUDE.md 14.4). Clone con `git clone --recurse-submodules <url>`; si ya lo clonó sin esa opción, corra `git submodule update --init`. El submódulo `externos/TAIH_Urgencias` solo se usa para la demostración con Urgencias real (ver abajo); no hace falta para compilar. No hace falta tener encendido ningún otro módulo: Trabajo Social y los tokens de servicio están en modo `Simulado` y `scripts/iniciar.ps1` levanta una Seguridad local desde el submódulo.
+- La librería de Seguridad viene **dentro de este repositorio** como submódulo (`externos/TAIH_Seguridad`, rama `features/develop`, CLAUDE.md 14.4). Clone con `git clone --recurse-submodules <url>`; si ya lo clonó sin esa opción, corra `git submodule update --init`. Los submódulos `externos/TAIH_Urgencias` y `externos/TAIH_PisoHospitalario` solo se usan para la demostración con módulos reales (ver abajo); no hacen falta para compilar. No hace falta tener encendido ningún otro módulo: Trabajo Social y los tokens de servicio están en modo `Simulado` y `scripts/iniciar.ps1` levanta una Seguridad local desde el submódulo.
 - Docker Desktop (para el replica set). Sin Docker, ver "Mongo sin Docker" abajo.
 - Opcional, para el reporte de cobertura: `dotnet tool install --global dotnet-reportgenerator-globaltool`
 
@@ -147,16 +147,31 @@ powershell -ExecutionPolicy Bypass -File scripts/seguridad-local.ps1 -Detener   
 
 Las contraseñas y llaves quedan en `%LOCALAPPDATA%\TAIH_Expediente\seguridad-local`, fuera del repositorio. Cada instalación de Seguridad firma con su propia llave: un token solo sirve si nuestra API y quien la llama usan **la misma** Seguridad (`SEGURIDAD_URL` en `.env`). Al usar una Seguridad en red hay que registrar ahí `http://<host>:5105/signin-oidc` y `http://<host>:5105/signout-callback-oidc`.
 
-## Urgencias real en la misma máquina
+## Módulos reales de otros equipos en la misma máquina
 
-Para demostrar con el sistema de otro equipo (no simulado) que nos llegan documentos, `scripts/urgencias-local.ps1` levanta Urgencias desde su código (submódulo `externos/TAIH_Urgencias`, rama `develop`) en versión ligera: 1 nodo de Mongo propio y 1 API en http://localhost:5111 ([dependencias/urgencias/docker-compose.yml](dependencias/urgencias/docker-compose.yml)). Se conecta a nuestra API por la red de Docker de Expediente y pide su token de servicio a la Seguridad local (aplicación `prueba-urg`, `modulo=URG`); los demás módulos que Urgencias usa quedan simulados. Requiere Expediente levantado con `scripts/iniciar.ps1`.
+Para demostrar con el sistema de otro equipo (no simulado) que nos llegan documentos, `scripts/modulo-local.ps1` levanta un módulo desde su propio código (submódulo en `externos/`, sin modificarlo) en versión ligera. Su API se une a la red de Docker de Expediente para llamarnos en `expediente-mongo:5104` y pide su token de servicio a la Seguridad local con su aplicación de prueba; lo demás que ese módulo consume queda simulado. Requiere Expediente levantado con `scripts/iniciar.ps1`. Por memoria, conviene un módulo a la vez.
+
+| Módulo | Comando | Página | Qué nos manda |
+|---|---|---|---|
+| Urgencias | `-Modulo urgencias` | http://localhost:5111 | Nota inicial (`NOTA_MEDICA`/`CONSULTA`) y reporte de atención, al egresar ([compose](dependencias/urgencias/docker-compose.yml)) |
+| Piso Hospitalario | `-Modulo piso` | http://localhost:4200 | Historial clínico de piso (`NOTA_MEDICA`/`EVOLUCION`) o resumen de estancia ([compose](dependencias/piso/docker-compose.yml)) |
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/urgencias-local.ps1             # levantar
-powershell -ExecutionPolicy Bypass -File scripts/urgencias-local.ps1 -Detener    # apagar (conserva datos)
+powershell -ExecutionPolicy Bypass -File scripts/modulo-local.ps1 -Modulo urgencias            # levantar
+powershell -ExecutionPolicy Bypass -File scripts/modulo-local.ps1 -Modulo urgencias -Detener   # apagar (conserva datos)
 ```
 
-El secreto de `prueba-urg` se escribe en `%LOCALAPPDATA%\TAIH_Expediente\urgencias-local\urgencias.env`, fuera del repositorio. El recorrido (ingreso → triage → valoración → nota inicial → egreso, y los documentos que aparecen en el expediente) está en [docs/PRESENTACION.md](docs/PRESENTACION.md), sección 6.0.
+Secretos y contraseñas se generan en `%LOCALAPPDATA%\TAIH_Expediente\<modulo>-local\modulo.env`, fuera del repositorio. Los recorridos para mostrarlo están en [docs/PRESENTACION.md](docs/PRESENTACION.md), sección 6.0.
+
+Los demás módulos relacionados no se pueden conectar hoy a nuestra API sin cambiar su código (revisado el 14 de diciembre en sus ramas principales):
+
+| Módulo | Por qué no |
+|---|---|
+| Consulta Externa | Firma sus propios tokens con la llave compartida HS256 (contrato anterior); Seguridad v1.3 exige RS256 emitido por Seguridad. |
+| Imagenología | Exige que la dirección de Expediente sea HTTPS; el contrato pide HTTP sin redirección. |
+| Quirófano | Su página solo entra por SSO con una sola URL de Seguridad para el navegador y los contenedores, que en una sola laptop no coinciden. |
+| Trabajo Social | Pendiente: su base de SQL Server se prepara con varios scripts a mano (alta de la paciente de prueba, procedimientos de lectura). Mientras tanto, TS-A y TS-B siguen en modo `Simulado`. |
+| Farmacia y Almacén | No nos mandan documentos: solo consultan (EXP-4 y EXP-10). Se demuestra con `scripts/ejemplo-modulos.ps1`. |
 
 ## Ejemplo con los demás módulos
 

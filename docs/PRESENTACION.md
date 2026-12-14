@@ -17,9 +17,11 @@ Guía para la revisión: qué decir sobre cada tema y cómo hacer la demostraci�
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts/demo.ps1 -SinPausas -Falla
    ```
-5. Levantar Urgencias (la primera vez descarga su código y compila; tarda unos minutos):
+5. Compilar una vez los módulos de los otros equipos (la primera vez descargan su código y tardan varios minutos cada uno). Por memoria, deje prendido solo el que vaya a mostrar:
    ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts/urgencias-local.ps1
+   powershell -ExecutionPolicy Bypass -File scripts/modulo-local.ps1 -Modulo urgencias
+   powershell -ExecutionPolicy Bypass -File scripts/modulo-local.ps1 -Modulo urgencias -Detener
+   powershell -ExecutionPolicy Bypass -File scripts/modulo-local.ps1 -Modulo piso
    ```
 6. Entrar a http://localhost:5105 con `exp.medico` y abrir un paciente, para confirmar que la página responde.
 7. Llevar la laptop **cargada** y con Docker encendido. No hace falta internet ni que los demás equipos estén conectados.
@@ -87,11 +89,13 @@ Va paso a paso; presione Enter para avanzar:
 | 5 | 400, 403 y 401, y el log de MediatR | "Son los behaviors: validación, permisos y registro." |
 | 6 | Se apaga el primario, otro toma su lugar y la API sigue guardando | "Así se tolera la falla de un nodo." |
 
-Después, Urgencias mandándonos documentos (sección 6.0) y los casos de uso en la página (sección 6.1).
+Después, Urgencias y Piso mandándonos documentos (sección 6.0) y los casos de uso en la página (sección 6.1).
 
-## 6.0 Urgencias nos manda documentos (dependencia real, en la misma laptop)
+## 6.0 Otros módulos nos mandan documentos (dependencias reales, en la misma laptop)
 
-Urgencias corre aquí mismo desde su propio código (submódulo `externos/TAIH_Urgencias`), en http://localhost:5111. Pide su token de servicio a la Seguridad local y llama a nuestra API: no es una simulación.
+Urgencias y Piso corren aquí mismo desde su propio código (submódulos en `externos/`). Cada uno pide su token de servicio a la Seguridad local y llama a nuestra API: no es una simulación. Para cambiar de uno a otro: `scripts/modulo-local.ps1 -Modulo <nombre> -Detener` y después levantar el otro.
+
+### Urgencias (http://localhost:5111)
 
 | Paso | Dónde | Qué hacer |
 |---|---|---|
@@ -105,6 +109,21 @@ Urgencias corre aquí mismo desde su propio código (submódulo `externos/TAIH_U
 Qué decir: "Urgencias es otro sistema con su propia base. Al dar de alta, nos manda los documentos por el contrato (EXP-5) con un token de servicio de Seguridad; nosotros los guardamos completos y firmados. Si Urgencias repite el envío, no se duplica." Para enseñarlo en el log: `docker logs expediente-clinico-api-1 --tail 20` muestra `RegistrarDocumentoClinicoCommand OK ... (modulo=URG, rol=SERVICIO)`.
 
 Si Urgencias dice que María "ya cuenta con un ingreso activo", primero termine ese ingreso (paso 5) o use otro paciente.
+
+### Piso Hospitalario (http://localhost:4200)
+
+| Paso | Dónde | Qué hacer |
+|---|---|---|
+| 1 | Pantalla de entrada de Piso | Nombre cualquiera, rol **Médico**, y en personalUuid `b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e` (el médico de prueba) → entrar. |
+| 2 | **Solicitudes de cama** → **Registrar solicitud** | Módulo `URG`, paciente `a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d`, diagnóstico de ingreso → **Registrar**. (Así llega cuando Urgencias pide cama.) |
+| 3 | Misma pantalla | Elegir una cama libre → **Asignar** → **Registrar ingreso**. Abre la hospitalización de María. |
+| 4 | Pestaña **Historial** | Escribir la evolución, agregar un diagnóstico (por ejemplo `J18.9` Neumonía, PRINCIPAL, DEFINITIVO) → **Guardar nota**. |
+| 5 | Pestaña **Estancia y egreso** → sección **Enviar al Expediente** | Documento "Historial clínico de piso" → **Enviar**. Piso muestra el folio que le dimos (`EXP-…`) y el estado `FIRMADO`. |
+| 6 | Expediente (http://localhost:5105) | María → **Documentos**: aparece la *Nota médica* de evolución con origen **Piso Hospitalario**. En **Resumen y alertas** sale el diagnóstico J18.9. |
+
+En el log: `RegistrarDocumentoClinicoCommand OK ... (modulo=HOS, rol=SERVICIO)`. Si Piso muestra un folio de Expediente que no es nuevo, es porque su base local empezó sus folios desde 000001 y ese folio ya lo había mandado antes: nuestra API lo trata como repetido (idempotencia) y devuelve el mismo documento. Basta con volver a enviar. Si al registrar la solicitud dice que el paciente "ya ocupa una cama en piso", primero dé de alta esa estancia (**Pacientes** → María → **Estancia y egreso** → **Registrar alta**).
+
+Consulta Externa, Imagenología y Quirófano no se pueden conectar hoy sin cambiar su código; la razón de cada uno está en el README ("Módulos reales de otros equipos").
 
 ## 6.1 Casos de uso en la página
 

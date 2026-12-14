@@ -6,3 +6,7 @@
 	path = externos/TAIH_Urgencias
 	url = ../TAIH_Urgencias.git
 	branch = develop
+[submodule "externos/TAIH_PisoHospitalario"]
+	path = externos/TAIH_PisoHospitalario
+	url = ../TAIH_PisoHospitalario.git
+	branch = develop
